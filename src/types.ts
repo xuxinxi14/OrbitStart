@@ -56,7 +56,34 @@ export interface ImportResult {
   updated: number;
   skipped: number;
   tripsImported: number;
+  tasksImported?: number;
+  itemIdMap?: Record<string, string>;
+  workspacesImported?: number;
+  workspacesSkipped?: number;
+  missing?: number;
   itemIds: string[];
+}
+
+export interface LocalSubTask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface LocalTask {
+  remindAt?: number | null;
+  details?: string | null;
+  priority?: number;
+  pinned?: boolean;
+  tag?: string | null;
+  subtasks?: LocalSubTask[];
+  id: string;
+  title: string;
+  completed: boolean;
+  workspaceId: string | null;
+  dueDate: string | null;
+  createdAt: number;
+  revision: number;
 }
 
 export type TripCategory = "shortcut" | "workflow" | "note" | "status" | "reference";
@@ -298,6 +325,7 @@ export interface SearchResult {
 
 export interface Phase0Snapshot {
   items: OrbitItem[];
+  itemCount?: number;
   groups: OrbitGroup[];
   commands: OrbitCommand[];
   plugins: OrbitPluginManifest[];

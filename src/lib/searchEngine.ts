@@ -11,67 +11,139 @@ import type { OrbitItem, OrbitCommand, ItemKind } from "../types";
 import type { SearchResult } from "../types";
 
 // ---------------------------------------------------------------------------
-// 1. Pinyin Initial Letter Map (compact, high-frequency coverage)
+// 1. Pinyin Initial Letter Engine (full CJK coverage + polyphone variants)
 // ---------------------------------------------------------------------------
 
-/** Maps common Chinese characters to their pinyin initial letter(s). */
-const PY_INITIALS: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    // A
-    安: "a", 按: "a", 爱: "ai",
-    // B
-    不: "b", 本: "b", 编: "b", 播: "b", 帮: "b", 备: "b", 笔: "b", 表: "b", 背: "b", 版: "b", 包: "b", 边: "b", 变: "b", 别: "b",
-    // C
-    常: "c", 查: "c", 创: "c", 程: "c", 存: "c", 菜: "c", 测: "c", 窗: "c", 从: "c", 操: "c", 此: "c", 次: "c", 出: "ch",
-    // D
-    的: "d", 大: "d", 打: "d", 导: "d", 读: "d", 地: "d", 代: "d", 第: "d", 对: "dui", 多: "duo", 当: "dang", 定: "ding",
-    // E
-    二: "e",
-    // F
-    分: "f", 复: "f", 方: "f", 发: "fa", 放: "fang", 非: "fei", 反: "fan", 风: "feng", 服: "fu", 法: "fa", 附: "fu",
-    // G
-    工: "g", 关: "g", 管: "g", 更: "g", 高: "g", 公: "g", 过: "guo", 格: "ge", 规: "gui", 各: "ge", 构: "gou", 改: "gai", 功: "gong",
-    // H
-    后: "h", 好: "h", 会: "hui", 和: "he", 换: "huan", 回: "hui", 活: "huo", 画: "hua", 还: "huan", 合: "he", 环: "huan", 红: "hong",
-    // I (none in common Chinese)
-    // J
-    建: "j", 进: "j", 就: "jiu", 加: "jia", 记: "ji", 截: "jie", 检: "jian", 解: "jie", 集: "ji", 局: "ju", 交: "jiao", 具: "ju", 绝: "jue", 简: "jian", 几: "ji", 今: "jin", 即: "ji",
-    // K
-    看: "k", 可: "k", 快: "kuai", 控: "kong", 开: "kai", 卡: "ka", 扩: "kuo", 克: "ke",
-    // L
-    了: "l", 来: "lai", 拉: "la", 连: "lian", 录: "lu", 流: "liu", 离: "li", 立: "li", 另: "ling", 类: "lei", 理: "li", 两: "liang", 量: "liang", 路: "lu", 论: "lun", 列: "lie", 临: "lin",
-    // M
-    名: "m", 面: "mian", 每: "mei", 模: "mo", 目: "mu", 没: "mei", 满: "man", 密: "mi", 默: "mo", 慢: "man",
-    // N
-    你: "n", 那: "na", 内: "nei", 能: "neng", 拿: "na", 年: "nian", 农: "nong",
-    // O (none)
-    // P
-    拼: "pin", 平: "ping", 盘: "pan", 配: "pei", 频: "pin", 批: "pi", 普: "pu", 屏: "ping", 片: "pian", 怕: "pa", 拍: "pai",
-    // Q
-    前: "q", 去: "qu", 启: "qi", 取: "qu", 全: "quan", 请: "qing", 切: "qie", 清: "qing", 群: "qun", 其: "qi", 起: "qi", 确: "que", 强: "qiang", 区: "qu", 权: "quan",
-    // R
-    入: "ru", 任: "ren", 日: "ri", 认: "ren", 容: "rong", 热: "re", 如: "ru", 让: "rang",
-    // S
-    是: "s", 上: "sh", 设: "she", 所: "suo", 扫: "sao", 刷: "shua", 手: "shou", 数: "shu", 生: "sheng", 时: "shi", 使: "shi", 实: "shi", 收: "shou", 说: "shuo", 算: "suan", 删: "shan", 识: "shi", 适: "shi", 素: "su", 速: "su", 属: "shu",
-    // T
-    同: "t", 通: "tong", 图: "tu", 台: "tai", 特: "te", 提: "ti", 调: "tiao", 天: "tian", 体: "ti", 条: "tiao", 弹: "tan", 停: "ting", 替: "ti",
-    // U / V (none)
-    // W
-    我: "w", 文: "wen", 网: "wang", 位: "wei", 为: "wei", 外: "wai", 无: "wu", 微: "wei", 完: "wan", 问: "wen", 卫: "wei", 往: "wang", 物: "wu", 未: "wei", 维: "wei",
-    // X
-    下: "x", 选: "xuan", 新: "xin", 小: "xiao", 显: "xian", 信: "xin", 修: "xiu", 行: "xing", 现: "xian", 向: "xiang", 详: "xiang", 序: "xu", 卸: "xie", 写: "xie", 限: "xian", 些: "xie", 需: "xu", 像: "xiang", 系: "xi",
-    // Y
-    一: "y", 用: "yong", 有: "you", 以: "yi", 也: "ye", 已: "yi", 远: "yuan", 原: "yuan", 运: "yun", 页: "ye", 预: "yu", 义: "yi", 移: "yi", 验: "yan", 样: "yang", 映: "ying", 源: "yuan", 语: "yu", 引: "yin", 隐: "yin", 元: "yuan",
-    // Z
-    中: "z", 在: "zai", 这: "zhe", 做: "zuo", 自: "zi", 最: "zui", 只: "zhi", 组: "zu", 转: "zhuan", 制: "zhi", 注: "zhu", 主: "zhu", 找: "zhao", 增: "zeng", 重: "zhong", 站: "zhan", 正: "zheng", 指: "zhi", 置: "zhi", 总: "zong", 字: "zi", 资: "zi", 暂: "zan", 状: "zhuang", 抓: "zhua", 装: "zhuang", 整: "zheng", 准: "zhun"
-  })
-);
+const PINYIN_COLLATOR =
+  typeof Intl !== "undefined" ? new Intl.Collator("zh-CN-u-co-pinyin") : null;
 
-/** Extract pinyin initial letters from a Chinese string (e.g., "记事本" -> "jsb"). */
+const PINYIN_BOUNDARIES: ReadonlyArray<readonly [string, string]> = [
+  ["a", "吖"],
+  ["b", "八"],
+  ["c", "嚓"],
+  ["d", "咑"],
+  ["e", "妸"],
+  ["f", "发"],
+  ["g", "旮"],
+  ["h", "哈"],
+  ["j", "讥"],
+  ["k", "咔"],
+  ["l", "垃"],
+  ["m", "妈"],
+  ["n", "拿"],
+  ["o", "喔"],
+  ["p", "妑"],
+  ["q", "七"],
+  ["r", "呥"],
+  ["s", "仨"],
+  ["t", "他"],
+  ["w", "屲"],
+  ["x", "夕"],
+  ["y", "丫"],
+  ["z", "帀"]
+];
+
+const POLYPHONE_INITIALS: Readonly<Record<string, readonly string[]>> = {
+  乐: ["y", "l"],
+  重: ["c", "z"],
+  长: ["c", "z"],
+  调: ["t", "d"],
+  行: ["h", "x"],
+  藏: ["c", "z"],
+  传: ["c", "z"],
+  解: ["j", "x"],
+  校: ["x", "j"],
+  秘: ["m", "b"],
+  会: ["h", "k"],
+  弹: ["t", "d"],
+  省: ["s", "x"],
+  率: ["l", "s"],
+  卡: ["k", "q"],
+  单: ["d", "s"],
+  给: ["g", "j"],
+  降: ["j", "x"],
+  盛: ["s", "c"],
+  宿: ["s", "x"],
+  提: ["t", "d"],
+  系: ["x", "j"],
+  查: ["c", "z"],
+  折: ["z", "s"]
+};
+
+const pinyinInitialCache = new Map<string, readonly string[]>();
+
+function getCharPinyinInitials(ch: string): readonly string[] {
+  const cached = pinyinInitialCache.get(ch);
+  if (cached) return cached;
+
+  if (!/[\u4e00-\u9fff]/.test(ch)) {
+    return [];
+  }
+
+  const polyphone = POLYPHONE_INITIALS[ch];
+  if (polyphone) {
+    pinyinInitialCache.set(ch, polyphone);
+    return polyphone;
+  }
+
+  if (!PINYIN_COLLATOR) {
+    return [];
+  }
+
+  let initial = "a";
+  for (let i = PINYIN_BOUNDARIES.length - 1; i >= 0; i--) {
+    if (PINYIN_COLLATOR.compare(ch, PINYIN_BOUNDARIES[i][1]) >= 0) {
+      initial = PINYIN_BOUNDARIES[i][0];
+      break;
+    }
+  }
+  const result = [initial] as const;
+  pinyinInitialCache.set(ch, result);
+  return result;
+}
+
+function getPinyinInitialVariants(text: string, maxVariants = 16): string[] {
+  let variants = [""];
+  let hasHanzi = false;
+
+  for (const ch of text) {
+    const initials = getCharPinyinInitials(ch);
+    if (initials.length === 0) continue;
+    hasHanzi = true;
+    if (initials.length === 1 || variants.length * initials.length > maxVariants) {
+      const primary = initials[0];
+      variants = variants.map((prefix) => prefix + primary);
+    } else {
+      const next: string[] = [];
+      for (const prefix of variants) {
+        for (const letter of initials) {
+          next.push(prefix + letter);
+        }
+      }
+      variants = next;
+    }
+  }
+
+  return hasHanzi ? variants : [];
+}
+
+/** Extract primary pinyin initial letters from a Chinese string (e.g., "记事本" -> "jsb"). */
 export function getPinyinInitials(text: string): string {
-  return [...text]
-    .map((ch) => PY_INITIALS.get(ch) ?? "")
-    .join("");
+  const variants = getPinyinInitialVariants(text, 1);
+  return variants[0] ?? "";
+}
+
+function matchPinyinInitials(text: string, query: string): "exact" | "prefix" | "partial" | "none" {
+  if (!query || !/^[a-z]+$/.test(query)) return "none";
+  const variants = getPinyinInitialVariants(text);
+  let best: "exact" | "prefix" | "partial" | "none" = "none";
+  for (const py of variants) {
+    if (py.length < query.length) continue;
+    if (py === query) return "exact";
+    if (py.startsWith(query)) best = "prefix";
+    else if (best === "none" && py.includes(query)) best = "partial";
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,13 +188,12 @@ export function fuzzyMatch(query: string, target: string): number {
   const t = target.toLowerCase();
   if (!q || !t) return 0;
 
-  // Exact match
-  if (t.includes(q)) return 1;
-  if (q.includes(t) && q.length <= t.length * 2) return 0.85;
-
-  // Prefix match
+  // Exact / prefix / substring matches (ordered strictly by match quality)
+  if (t === q) return 1;
   if (t.startsWith(q)) return 0.95;
-  if (q.startsWith(t)) return 0.8;
+  if (t.includes(q)) return 0.88;
+  if (q.startsWith(t)) return 0.82;
+  if (q.includes(t) && q.length <= t.length * 2) return 0.78;
 
   // Subsequence match (query chars appear in order within target)
   let ti = 0;
@@ -133,7 +204,7 @@ export function fuzzyMatch(query: string, target: string): number {
   }
   if (matched === q.length) {
     // All query chars found in order — score based on compactness
-    return 0.6 + (matched / t.length) * 0.25;
+    return 0.6 + (matched / t.length) * 0.22;
   }
 
   // Levenshtein fallback — only for short queries
@@ -141,7 +212,7 @@ export function fuzzyMatch(query: string, target: string): number {
     const dist = levenshtein(q, t);
     const maxLen = Math.max(q.length, t.length);
     const ratio = 1 - dist / maxLen;
-    return ratio > 0.45 ? ratio : 0;
+    return ratio > 0.45 ? ratio * 0.75 : 0;
   }
 
   return 0;
@@ -175,21 +246,32 @@ const W = {
   // (e.g. prefix match favorited should NOT beat exact match non-favorited).
   // Range: kept below TAG_MATCH so a fuzzy+favorite can't beat a prefix match.
   FAVORITE_BOOST: 15,        // favorited items nudge up only on near-equal relevance
-  LAUNCH_COUNT_BOOST: 2,     // per launch count (capped at 40)
-  RECENT_USE_DECAY: 200,     // bonus that decays over time (seconds)
+  LAUNCH_COUNT_BOOST: 1.5,   // per launch count (capped at 24)
+  RECENT_USE_DECAY: 35,      // tiebreaker bonus that decays over time without beating exact/prefix matches
 
   // Type preference (slight bias toward apps/websites)
   TYPE_WEIGHT: { app: 5, website: 5, folder: 3, file: 2, script: 2, action_chain: 4 } as Record<string, number>
 } as const;
 
-const MAX_LAUNCH_BONUS = 40;
+const MAX_LAUNCH_BONUS = 24;
 const RECENT_HALF_LIFE_HOURS = 168; // 7 days half-life
 
-/** Compute recency bonus from lastLaunchedAt timestamp. */
+function parseLaunchedTimestampSeconds(lastLaunchedAt?: string): number | null {
+  if (!lastLaunchedAt) return null;
+  const trimmed = lastLaunchedAt.trim();
+  if (!trimmed) return null;
+  const numeric = Number(trimmed);
+  if (Number.isFinite(numeric)) {
+    return numeric > 1e12 ? numeric / 1000 : numeric;
+  }
+  const parsedMs = Date.parse(trimmed);
+  return Number.isFinite(parsedMs) ? parsedMs / 1000 : null;
+}
+
+/** Compute recency bonus from lastLaunchedAt timestamp (Unix seconds or ISO date). */
 export function recencyBonus(lastLaunchedAt?: string): number {
-  if (!lastLaunchedAt) return 0;
-  const seconds = Number(lastLaunchedAt);
-  if (!Number.isFinite(seconds)) return 0; // non-numeric = relative text like "刚刚"
+  const seconds = parseLaunchedTimestampSeconds(lastLaunchedAt);
+  if (seconds === null) return 0;
   const deltaHours = Math.max(0, Date.now() / 1000 - seconds) / 3600;
   const decay = Math.pow(0.5, deltaHours / RECENT_HALF_LIFE_HOURS);
   return W.RECENT_USE_DECAY * decay;
@@ -258,20 +340,18 @@ export function scoreItem(item: OrbitItem, query: string): number {
   }
 
   // --- Pinyin initial matching on title ---
-  const pyInitials = getPinyinInitials(item.title);
-  if (pyInitials && pyInitials.length >= q.length) {
-    if (pyInitials === q || pyInitials.startsWith(q)) {
-      score += W.PY_INITIAL_MATCH;
-      hasTextMatch = true;
-    } else if (pyInitials.includes(q)) {
-      score += W.PY_INITIAL_PARTIAL;
-      hasTextMatch = true;
-    }
+  const titlePyMatch = matchPinyinInitials(item.title, q);
+  if (titlePyMatch === "exact" || titlePyMatch === "prefix") {
+    score += W.PY_INITIAL_MATCH;
+    hasTextMatch = true;
+  } else if (titlePyMatch === "partial") {
+    score += W.PY_INITIAL_PARTIAL;
+    hasTextMatch = true;
   }
   // Also check pinyin on aliases
   for (const alias of item.aliases ?? []) {
-    const aliasPy = getPinyinInitials(alias);
-    if (aliasPy && (aliasPy.startsWith(q) || aliasPy.includes(q))) {
+    const aliasPyMatch = matchPinyinInitials(alias, q);
+    if (aliasPyMatch !== "none") {
       score += W.PY_INITIAL_PARTIAL;
       hasTextMatch = true;
       break;
@@ -339,8 +419,7 @@ export function scoreCommand(command: OrbitCommand, query: string): number {
   }
 
   // Pinyin on command titles
-  const pyInitials = getPinyinInitials(command.title);
-  if (pyInitials && (pyInitials.startsWith(q) || pyInitials.includes(q))) score += W.PY_INITIAL_PARTIAL;
+  if (matchPinyinInitials(command.title, q) !== "none") score += W.PY_INITIAL_PARTIAL;
 
   if (subLower.includes(q)) score += W.SUBTITLE_MATCH;
 

@@ -1,0 +1,39 @@
+{
+  "productName": "OrbitStartPreview",
+  "mainBinaryName": "OrbitStartPreview",
+  "identifier": "local.orbitstart-preview",
+  "build": {
+    "features": ["preview"],
+    "beforeBuildCommand": "npm.cmd run build -- --mode orbit-preview --outDir output/g7-web",
+    "frontendDist": "../output/g7-web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "OrbitStart Preview",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true,
+        "decorations": false,
+        "visible": false,
+        "backgroundColor": "#070b14"
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/preview-hooks.nsh",
+        "languages": ["SimpChinese", "English"]
+      }
+    }
+  },
+  "plugins": { "updater": null }
+}

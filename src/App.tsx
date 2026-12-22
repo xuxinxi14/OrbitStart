@@ -3,6 +3,7 @@ import {
   Briefcase,
   Blocks,
   Bookmark,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -27,6 +28,9 @@ import {
   Info,
   Image,
   LayoutDashboard,
+  Inbox,
+  ListChecks,
+  Monitor,
   Lightbulb,
   NotebookText,
   Palette,
@@ -57,11 +61,12 @@ import {
   GripVertical
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DndContext, closestCenter, pointerWithin, rectIntersection, MouseSensor, TouchSensor, useSensor, useSensors, DragEndEvent, DragStartEvent, DragOverlay, useDroppable } from "@dnd-kit/core";
 import { createPortal } from "react-dom";
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable, horizontalListSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 
@@ -112,9 +117,24 @@ class SmartTouchSensor extends TouchSensor {
   ];
 }
 
-import { LocalGalaxyBackdrop } from "./components/LocalGalaxyBackdrop";
+import { galaxyLevels, useGalaxy, type GalaxyLevel } from "./theme/useGalaxy";
 import { WindowResizeEdges } from "./components/layout/WindowResizeEdges";
+import {
+  ToastViewport,
+  defaultToastDuration,
+  inferToastSeverity,
+  renderToastIcon,
+  type ToastItem,
+  type ToastSeverity
+} from "./components/ToastViewport";
 import { APP_VERSION } from "./appVersion";
+import { LayoutGrid as GridView, List as RowView, ArrowUpRight as Jump, ArrowRight as Forward } from "lucide-react";
+import TodayRail from "./features/tasks/TodayRail";
+import "./studio.css";
+const studioBuild = import.meta.env.MODE === "orbit-studio";
+const previewBuild = studioBuild || import.meta.env.MODE === "orbit-preview";
+const productLabel = studioBuild ? "OrbitStart Studio" : previewBuild ? "OrbitStart 体验版" : "OrbitStart";
+const lastWorkspaceKey = "orbitstart.workspace.last.v1";
 import {
   contextMenuFromEvent,
   copyText,
@@ -124,10 +144,19 @@ import {
   type EditMenuCommand
 } from "./desktop/contextMenu";
 import { installDesktopShell } from "./desktop/desktopShell";
-import { closeWindow, getAppWindow, minimizeWindow, toggleMaximizeWindow } from "./desktop/windowControls";
-import { buildSortedResults, matchesItemEnhanced as scoreMatchesItem, matchesCommandEnhanced as scoreMatchesCommand, scoreItem, getPinyinInitials, recencyBonus } from "./lib/searchEngine";
+import {
+  closeWindow,
+  getAppWindow,
+  minimizeWindow,
+  revealCurrentWindow,
+  toggleMaximizeWindow
+} from "./desktop/windowControls";
+import { buildSortedResults, SCORE_THRESHOLD, matchesCommandEnhanced as scoreMatchesCommand, scoreItem, getPinyinInitials, recencyBonus } from "./lib/searchEngine";
 import { removeItemById, upsertItemById, upsertItemsById } from "./lib/catalogState";
+import { CatalogImage, compactCatalogItem, isCatalogImage } from "./features/catalog/CatalogImage";
 import { WindowRouter } from "./app/WindowRouter";
+import { dismissTopModalOnEscape, hasOpenModalInStack } from "./motion/modalStack";
+import { applyThemeToDocument, persistThemeBootstrap, isStandardTheme } from "./theme/themeBootstrap";
 import {
   MotionCollapse,
   MotionDialog,
@@ -150,12 +179,14 @@ import {
   type ResourceEditorKindOption
 } from "./features/catalog/ResourceEditorDialog";
 import {
+  DroppableOrbitDockBar,
   DroppableRootSection,
   SortableGroupTab,
   SortableResourceRow,
   SortableSubTagSection,
   type ResourceLaunchState
 } from "./features/catalog/ResourceList";
+import type { LabState } from "./features/file-desktop-d0/types";
 import {
   buildDefaultImportSelection,
   buildSubTagTree,
@@ -163,7 +194,6 @@ import {
   groupLabelsForItem,
   inputFromItem,
   itemHasGroup,
-  joinGroupIds,
   mergeGroupValues,
   normalizeDroppedResourceGroup,
   normalizeGroupValue,
@@ -189,13 +219,19 @@ import {
   deleteGroup,
   createPluginTemplate,
   deleteItem,
+  catalogRemovalImpact,
+  editCatalogSelection,
   exportCatalogJson,
   importCatalogJson,
   listObsidianNoteTasks,
   listObsidianNotes,
-  listObsidianTasks,
+  noteTaskPage,
   listObsidianVaults,
   loadSnapshot,
+  loadCatalogLogs,
+  loadCatalogCount,
+  loadWindowAppearance,
+  listLocalTasks,
   openObsidianNote,
   openObsidianTodoWindow,
   openAuxWindow,
@@ -255,11 +291,11 @@ import {
   STORAGE_KEY_ACTIVE_LAUNCH,
   type WorkspaceLaunchProgress
 } from "./components/Workspaces/workspaceLaunch";
-import { localGalaxyAssets } from "./theme/localGalaxyAssets";
 import type {
   AppSettings,
   MotionMode,
   ItemKind,
+  LocalTask,
   ObsidianNoteIndex,
   ObsidianTask,
   ObsidianVaultConfig,
@@ -275,6 +311,11 @@ import type {
   TripSearchResult
 } from "./types";
 import type { ScenarioTag, ScenarioGroup } from "./lib/onboarding";
+import { PageNav, pageStart } from "./features/catalog/PageNav";
+import { ResourceChecklist } from "./features/catalog/ResourceChecklist";
+import { applyCatalogEdit, type CatalogEdit, type RemovalImpact } from "./features/catalog/batch";
+import type { Workspace } from "./components/Workspaces/types";
+import { observeWorkspaces, readWorkspaces } from "./components/Workspaces/repository";
 
 const appIconSrc = new URL("../design/app-icons/orbitstart-first-icon-ui.png", import.meta.url).href;
 const RESOURCE_RENDER_PAGE_SIZE = 120;
@@ -282,12 +323,36 @@ const LARGE_CATALOG_MOTION_THRESHOLD = 2000;
 const WORKSPACE_LAUNCH_STALE_AFTER_MS = 60_000;
 const IMPORT_PREVIEW_PAGE_SIZE = 100;
 
+const WorkspaceSelection = lazy(() => import("./components/Workspaces/WorkspaceSelection"));
+const loadWorkspacesModule = () => import("./components/Workspaces/Workspaces");
+const Shelf = lazy(() => import("./features/shelf/Shelf"));
+const TaskList = lazy(() => import("./features/tasks/TaskList"));
+const Desktop = lazy(() => import("./features/desktop/Desktop"));
+const OrbitDesktopPage = lazy(() => import("./features/orbit-desktop/OrbitDesktopPage"));
+const loadTripPanelModule = () => import("./components/TripPanel");
+const prefetchWorkspaces = () => {
+  void loadWorkspacesModule();
+};
+const prefetchTripPanel = () => {
+  void loadTripPanelModule();
+};
+const escapeCssAttr = (value: string) => (
+  typeof globalThis.CSS?.escape === "function"
+    ? globalThis.CSS.escape(value)
+    : value.replace(/["\\]/g, "\\$&")
+);
+
+const restrictToHorizontalAxis = ({ transform }: any) => ({
+  ...transform,
+  y: 0,
+});
+
 const Workspaces = lazy(async () => {
-  const module = await import("./components/Workspaces/Workspaces");
+  const module = await loadWorkspacesModule();
   return { default: module.Workspaces };
 });
 const TripPanel = lazy(async () => {
-  const module = await import("./components/TripPanel");
+  const module = await loadTripPanelModule();
   return { default: module.TripPanel };
 });
 const OnboardingWizard = lazy(async () => {
@@ -301,7 +366,7 @@ const tripStatusLabels: Record<string, string> = {
   "needs-update": "需更新"
 };
 
-type ViewId = "dashboard" | "trips" | "obsidian" | "workspaces" | "settings" | "logs";
+type ViewId = "dashboard" | "desktop" | "tasks" | "shelf" | "trips" | "obsidian" | "workspaces" | "settings" | "logs";
 type SettingsSection = "general" | "workbench" | "plugins" | "themes" | "obsidian" | "dev" | "data" | "about" | "bubble";
 type AuxPanel = "settings" | "plugins" | "themes" | "about";
 type TodoPanelPayload = {
@@ -314,8 +379,10 @@ type TodoPanelPayload = {
 type AppDialogState =
   | { type: "group"; value: string }
   | { type: "group-rename"; group: OrbitGroup; value: string }
+  | { type: "group-delete"; group: OrbitGroup }
   | { type: "delete-item"; item: OrbitItem }
-  | { type: "batch-delete" }
+  | { type: "batch-workspace"; ids: string[]; creating: boolean }
+  | { type: "batch-delete"; ids: string[]; impact: RemovalImpact; outside: number }
   | { type: "batch-move"; groupId: string }
   | { type: "template"; value: string }
   | { type: "group-hotkey"; groupId: string; value: string }
@@ -332,7 +399,8 @@ type AppDialogState =
 function getInitialView(): ViewId {
   if (typeof window === "undefined") return "dashboard";
   const requestedView = new URLSearchParams(window.location.search).get("view") ?? window.location.hash.replace("#", "");
-  return requestedView === "settings" || requestedView === "logs" || requestedView === "trips" || requestedView === "obsidian" ? requestedView : "dashboard";
+  if (requestedView === "desktop") return "desktop";
+  return requestedView === "shelf" || requestedView === "tasks" || requestedView === "workspaces" || requestedView === "settings" || requestedView === "logs" || requestedView === "trips" || requestedView === "obsidian" ? requestedView : "dashboard";
 }
 
 function getAuxPanel(): AuxPanel | null {
@@ -405,9 +473,38 @@ const baseKindOptions: ResourceEditorKindOption[] = [
   { value: "action_chain", label: "动作链", icon: "Workflow", group: "work", accent: "#ff7a90", pluginId: "core-actions" }
 ];
 
+const kindLabels = new Map(baseKindOptions.map(option => [option.value, option.label]));
+
+// Static geometry. Only the two groups move when the search field gains focus.
+const resourceOrbit = (
+  <svg className="resource-orbit" viewBox="0 0 640 76" preserveAspectRatio="none" aria-hidden="true" fill="none">
+    {[0, 1].map(side => (
+      <g key={side} stroke="currentColor">
+        {Array.from({ length: 9 }, (_, i) => (
+          <path key={i} opacity={0.14 + i * 0.034}
+            d={`M0 ${48 - i * 2} C180 ${side ? -26 + i * 7 : 130 - i * 8} 395 ${side ? 125 - i * 6 : -78 + i * 9} 640 ${36 + i * 2}`} />
+        ))}
+      </g>
+    ))}
+  </svg>
+);
+
 function Icon({ name, size = 22 }: { name: string; size?: number }) {
-  if (name.startsWith("data:image/")) {
-    return <img src={name} alt="" width={size} height={size} />;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (isCatalogImage(name)) return <CatalogImage key={name} reference={name} size={size} />;
+  if (name.startsWith("data:image/") && failedSrc !== name) {
+    return (
+      <img
+        src={name}
+        alt=""
+        width={size}
+        height={size}
+        className="custom-resource-icon"
+        decoding="async"
+        loading="lazy"
+        onError={() => setFailedSrc(name)}
+      />
+    );
   }
   const Component = iconMap[name as keyof typeof iconMap] ?? CircleDot;
   return <Component size={size} strokeWidth={1.8} />;
@@ -493,23 +590,110 @@ function isTauriRuntime() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-function matchesItem(item: OrbitItem, query: string) {
-  return scoreMatchesItem(item, query);
-}
-
 function matchesCommand(command: OrbitCommand, query: string) {
   return scoreMatchesCommand(command, query);
 }
 
+function parseTimestampSeconds(value?: string): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const numeric = Number(trimmed);
+  if (Number.isFinite(numeric)) {
+    return numeric > 1e12 ? numeric / 1000 : numeric;
+  }
+  const parsedMs = Date.parse(trimmed);
+  return Number.isFinite(parsedMs) ? parsedMs / 1000 : null;
+}
+
 function lastLaunchedText(item: OrbitItem) {
   if (!item.lastLaunchedAt) return "未启动";
-  const seconds = Number(item.lastLaunchedAt);
-  if (!Number.isFinite(seconds)) return item.lastLaunchedAt;
+  const seconds = parseTimestampSeconds(item.lastLaunchedAt);
+  if (seconds === null) return item.lastLaunchedAt;
   const delta = Math.max(0, Math.floor(Date.now() / 1000 - seconds));
   if (delta < 60) return "刚刚";
   if (delta < 3600) return `${Math.floor(delta / 60)} 分钟前`;
   if (delta < 86400) return `${Math.floor(delta / 3600)} 小时前`;
   return `${Math.floor(delta / 86400)} 天前`;
+}
+
+function normalizeKeyboardEventKey(key: string): string {
+  if (key === " ") return "space";
+  const lower = key.toLowerCase();
+  if (lower === "esc") return "escape";
+  return lower;
+}
+
+function matchesConfiguredHotkey(event: KeyboardEvent, hotkey: string): boolean {
+  const trimmed = hotkey.trim();
+  if (!trimmed) return false;
+  const tokens = trimmed
+    .split("+")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) return false;
+
+  let needCtrl = false;
+  let needAlt = false;
+  let needShift = false;
+  let needMeta = false;
+  let mainKey = "";
+
+  for (const token of tokens) {
+    if (token === "ctrl" || token === "control") needCtrl = true;
+    else if (token === "alt" || token === "option") needAlt = true;
+    else if (token === "shift") needShift = true;
+    else if (token === "win" || token === "meta" || token === "super" || token === "cmd" || token === "command") {
+      needMeta = true;
+    } else {
+      mainKey = token === "esc" ? "escape" : token;
+    }
+  }
+
+  if (!mainKey) return false;
+  if (
+    event.ctrlKey !== needCtrl ||
+    event.altKey !== needAlt ||
+    event.shiftKey !== needShift ||
+    event.metaKey !== needMeta
+  ) {
+    return false;
+  }
+
+  return normalizeKeyboardEventKey(event.key) === mainKey;
+}
+
+function WindowMinimizeGlyph() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+      <path d="M1 5H9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function WindowMaximizeGlyph() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="7" height="7" rx="0.8" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function WindowRestoreGlyph() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+      <rect x="1.5" y="3" width="5.5" height="5.5" rx="0.6" stroke="currentColor" strokeWidth="1.15" />
+      <path d="M3.2 3V1.9C3.2 1.62 3.42 1.4 3.7 1.4H8.1C8.38 1.4 8.6 1.62 8.6 1.9V6.3C8.6 6.58 8.38 6.8 8.1 6.8H7" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function WindowCloseGlyph() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+      <path d="M2 2L8 8M8 2L2 8" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function pluginDetail(plugin: OrbitPluginManifest) {
@@ -678,6 +862,85 @@ function MotionWorkbenchPanel({ children }: { children: ReactNode }) {
   );
 }
 
+function DensitySlider({
+  value,
+  isSimple,
+  shellRef,
+  onCommit
+}: {
+  value: number;
+  isSimple: boolean;
+  shellRef: React.RefObject<HTMLElement | null>;
+  onCommit: (nextValue: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const commitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  useEffect(() => () => {
+    if (commitTimerRef.current !== null) {
+      window.clearTimeout(commitTimerRef.current);
+    }
+  }, []);
+
+  const applyCssPreview = (nextNum: number) => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const factor = nextNum / 100;
+    shell.style.setProperty("--density-factor", factor.toString());
+    shell.style.setProperty(
+      "--resource-min-width",
+      isSimple ? `${140 - factor * 30}px` : `${220 - factor * 30}px`
+    );
+  };
+
+  const scheduleCommit = (nextStr: string) => {
+    if (commitTimerRef.current !== null) {
+      window.clearTimeout(commitTimerRef.current);
+    }
+    commitTimerRef.current = window.setTimeout(() => {
+      commitTimerRef.current = null;
+      onCommit(nextStr);
+    }, 160);
+  };
+
+  const flushCommit = (nextStr: string) => {
+    if (commitTimerRef.current !== null) {
+      window.clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+    onCommit(nextStr);
+  };
+
+  return (
+    <MotionTooltip label={`界面密度：${draft}%`} placement="top">
+      <div className="density-slider-container">
+        <SlidersHorizontal size={15} className="density-slider-icon" />
+        <input
+          type="range"
+          className="density-slider"
+          min="0"
+          max="100"
+          aria-label={`界面密度：${draft}%`}
+          value={draft}
+          onChange={(event) => {
+            const nextStr = event.target.value;
+            const nextNum = parseInt(nextStr, 10) || 0;
+            setDraft(nextNum);
+            applyCssPreview(nextNum);
+            scheduleCommit(nextStr);
+          }}
+          onPointerUp={(event) => flushCommit(event.currentTarget.value)}
+          onKeyUp={(event) => flushCommit(event.currentTarget.value)}
+        />
+      </div>
+    </MotionTooltip>
+  );
+}
+
 export default function App() {
   return <WindowRouter renderMain={(windowLabel) => <MainApp windowLabel={windowLabel} />} />;
 }
@@ -712,6 +975,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const isTodoPanelWindow = Boolean(initialTodoPanelPayload);
   const isBubbleWindow = false;
   const [items, setItems] = useState<OrbitItem[]>([]);
+  const [auxItemCount, setAuxItemCount] = useState(0);
   const [localOrder, setLocalOrder] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [groups, setGroups] = useState<OrbitGroup[]>([]);
@@ -721,7 +985,34 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [bubbleOpacityDraft, setBubbleOpacityDraft] = useState<number | null>(null);
   const [logs, setLogs] = useState<PluginLog[]>([]);
+  const [logRevision, setLogRevision] = useState(0);
+  const [logError, setLogError] = useState("");
+  const [loadingLogs, setLoadingLogs] = useState(false);
   const [activeView, setActiveView] = useState<ViewId>(getInitialView);
+  const activeViewRef = useRef(activeView);
+  activeViewRef.current = activeView;
+  const [shelfId, setShelfId] = useState("");
+  const openShelf = useCallback((id = "") => {
+    setShelfId(id);
+    setActiveView("shelf");
+  }, []);
+  useEffect(() => { if (activeView !== "shelf") setShelfId(""); }, [activeView]);
+  const [taskContext, setTaskContext] = useState({ workspace: "", query: "", taskId: "", key: 0 });
+  const [localTasks, setLocalTasks] = useState<LocalTask[] | null>(null);
+  const [taskLoadError, setTaskLoadError] = useState("");
+  const [taskRevision, setTaskRevision] = useState(0);
+  const refreshTasks = () => setTaskRevision(value => value + 1);
+  const rememberWorkspace = useCallback((id: string) => {
+    if (!id) return;
+    setLastWorkspaceId(id);
+    try { localStorage.setItem(lastWorkspaceKey, id); }
+    catch { /* Keep the current session even without storage. */ }
+  }, []);
+  const openTasks = useCallback((workspace = "", query = "", taskId = "") => {
+    rememberWorkspace(workspace);
+    setTaskContext(previous => ({ workspace, query, taskId, key: previous.key + 1 }));
+    setActiveView("tasks");
+  }, [rememberWorkspace]);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(() => sectionFromPanel(auxPanel));
   const [activeGroup, setActiveGroup] = useState("all");
   const [collapsedSubTagPaths, setCollapsedSubTagPaths] = useState<string[]>([]);
@@ -730,18 +1021,75 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return localStorage.getItem("orbitstart.dashboard.hide_workbench") === "true";
   });
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [catalogView, setCatalogView] = useState<"cards" | "list">(() => {
+    try { return localStorage.getItem("orbitstart.catalog.layout") === "list" ? "list" : "cards"; }
+    catch { return "cards"; }
+  });
+  const [searchHighlightIndex, setSearchHighlightIndex] = useState(-1);
+  const groupTabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const contextMenuOpenIdRef = useRef(0);
+  const palettePointerActiveRef = useRef(false);
+  const [resourceOffset, setResourceOffset] = useState(0);
   const [resourceRenderLimit, setResourceRenderLimit] = useState(RESOURCE_RENDER_PAGE_SIZE);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const deferredPaletteQuery = useDeferredValue(paletteQuery);
+  const mainAppShellRef = useRef<HTMLElement | null>(null);
+  const workspaceScrollRef = useRef<HTMLElement | null>(null);
+  const viewScrollTopsRef = useRef<Partial<Record<ViewId, number>>>({});
+  const tripSearchSeqRef = useRef(0);
+  const obsidianSearchSeqRef = useRef(0);
+  const prevHotkeyBinderEnabledRef = useRef(false);
   const [pluginResults, setPluginResults] = useState<SearchResult[]>([]);
   const [paletteSelectedIndex, setPaletteSelectedIndex] = useState(0);
+  const [firstDesktop, setFirstDesktop] = useState<import("./features/desktop/layout").Preset>();
+  const [legacyDesktopEditorOpen, setLegacyDesktopEditorOpen] = useState(false);
+  useEffect(()=>{if(activeView!=="desktop" && firstDesktop) setFirstDesktop(undefined);},[activeView,firstDesktop]);
+  useEffect(()=>{if(activeView!=="desktop" && legacyDesktopEditorOpen) setLegacyDesktopEditorOpen(false);},[activeView,legacyDesktopEditorOpen]);
   const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding());
-  const [toast, setToast] = useState("OrbitStart：正在加载本地工作台状态");
+  const [snapshotLoading, setSnapshotLoading] = useState(true);
+  const [isWindowMaximized, setIsWindowMaximized] = useState(false);
+  const [toast, setToastState] = useState("");
+  const [toastSeverity, setToastSeverity] = useState<ToastSeverity>("info");
+  const [floatingToasts, setFloatingToasts] = useState<ToastItem[]>([]);
+  const nextToastIdRef = useRef(1);
+  const dismissFloatingToast = (id: number) => {
+    setFloatingToasts((previous) => previous.filter((entry) => entry.id !== id));
+  };
+  const setToast = (message: string, explicitSeverity?: ToastSeverity) => {
+    const text = message.trim();
+    if (!text) return;
+    const severity = explicitSeverity ?? inferToastSeverity(text);
+    setToastState(text);
+    setToastSeverity(severity);
+    const id = nextToastIdRef.current++;
+    const durationMs = defaultToastDuration(severity);
+    setFloatingToasts((previous) => {
+      const deduped = previous.filter((entry) => entry.message !== text);
+      return [...deduped.slice(-3), { id, message: text, severity, durationMs }];
+    });
+  };
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [resourcePathRepairOpen, setResourcePathRepairOpen] = useState(false);
+  const auxCatalogNeeded = useRef(false);
+  auxCatalogNeeded.current = isAuxWindow && (resourcePathRepairOpen || !!editor);
+  useEffect(() => {
+    if (isAuxWindow && !resourcePathRepairOpen && !editor && items.length) setItems([]);
+  }, [isAuxWindow, resourcePathRepairOpen, editor, items.length]);
   const [backupOpen, setBackupOpen] = useState(false);
   const [backupJson, setBackupJson] = useState("");
   const [backupPath, setBackupPath] = useState("");
+  const [backupPreview, setBackupPreview] = useState("");
+  const [includeWorkspaces, setIncludeWorkspaces] = useState(false);
+  const backupFile = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!backupOpen) {
+      setBackupJson("");
+      setBackupPreview("");
+      setIncludeWorkspaces(false);
+    }
+  }, [backupOpen]);
   const [dialog, setDialog] = useState<AppDialogState | null>(null);
   const [subTagSelectModal, setSubTagSelectModal] = useState<{
     isOpen: boolean;
@@ -783,7 +1131,9 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [newResourceIds, setNewResourceIds] = useState<string[]>([]);
   const [deletingResourceIds, setDeletingResourceIds] = useState<string[]>([]);
   const [batchMode, setBatchMode] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selection = useMemo(() => new Set(selectedIds), [selectedIds]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const [batchGroup, setBatchGroup] = useState("apps");
   const [selectedPlugin, setSelectedPlugin] = useState<OrbitPluginManifest | null>(null);
@@ -793,6 +1143,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [autostartState, setAutostartState] = useState(false);
   const [commandBarOpen, setCommandBarOpen] = useState(false);
   const [commandBarQuery, setCommandBarQuery] = useState("");
+  const deferredCommandBarQuery = useDeferredValue(commandBarQuery);
   const [commandBarSelectedIndex, setCommandBarSelectedIndex] = useState(0);
   const [isRecordingHotkey, setIsRecordingHotkey] = useState(false);
   const [recordedKeys, setRecordedKeys] = useState<string[]>([]);
@@ -800,12 +1151,16 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [recordedMinimizeKeys, setRecordedMinimizeKeys] = useState<string[]>([]);
   const minimizeHotkeyInputRef = useRef<HTMLInputElement>(null);
   const [tripCounts, setTripCounts] = useState<Record<string, number>>({});
+  // Keep only IDs during an in-flight count. Once resolved, reuse the same
+  // zero-inclusive map as the UI instead of retaining a second catalog index.
+  const tripCountScope = useRef<{ pending: string[] } | { size: number; counts: Record<string, number> } | null>(null);
+  const [tripCountRevision, setTripCountRevision] = useState(0);
   const [tripPanelItem, setTripPanelItem] = useState<OrbitItem | null>(null);
   const [tripPanelHighlightId, setTripPanelHighlightId] = useState<string | null>(null);
   const [tripsQuery, setTripsQuery] = useState("");
   const [tripSearchResults, setTripSearchResults] = useState<TripSearchResult[]>([]);
   const [obsidianVaults, setObsidianVaults] = useState<ObsidianVaultConfig[]>([]);
-  const [obsidianTasks, setObsidianTasks] = useState<ObsidianTask[]>([]);
+  const [obsidianCounts, setObsidianCounts] = useState({ open: 0, today: 0 });
   const [obsidianNotes, setObsidianNotes] = useState<ObsidianNoteIndex[]>([]);
   const [activeObsidianVault, setActiveObsidianVault] = useState("all");
   const [obsidianQuery, setObsidianQuery] = useState("");
@@ -814,6 +1169,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [todoPanelPayload, setTodoPanelPayload] = useState<TodoPanelPayload>(initialTodoPanelPayload ?? { noteId: "" });
   const [todoPanelTasks, setTodoPanelTasks] = useState<ObsidianTask[]>([]);
   const [todoPanelPinned, setTodoPanelPinned] = useState(false);
+  const [todoSaving, setTodoSaving] = useState(false);
+  const [todoRevision, setTodoRevision] = useState(0);
   const [todoPanelLoading, setTodoPanelLoading] = useState(false);
   const [updaterError, setUpdaterError] = useState<string | null>(null);
 
@@ -888,7 +1245,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const [hotkeysBoundToItem, setHotkeysBoundToItem] = useState<Record<string, string>>({});
   const [groupDragActiveId, setGroupDragActiveId] = useState<string | null>(null);
 
-  const pluginStateReady = plugins.length > 0;
+  const pluginStateReady = !snapshotLoading || plugins.length > 0;
   const pluginEnabled = (id: string) => plugins.some((plugin) => plugin.id === id && plugin.enabled);
   const hotkeyBinderEnabled = pluginEnabled("hotkey-binder");
 
@@ -920,7 +1277,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
   };
 
   useEffect(() => {
-    if (hotkeyBinderEnabled) {
+    prevHotkeyBinderEnabledRef.current = hotkeyBinderEnabled;
+    if (hotkeyBinderEnabled && !isAuxWindow && !isTodoPanelWindow) {
       void fetchGroupHotkeys();
       void fetchSubTagHotkeys();
       void fetchItemHotkeys();
@@ -957,11 +1315,6 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const handleGroupDragCancel = () => {
     setGroupDragActiveId(null);
   };
-
-  const restrictToHorizontalAxis = ({ transform }: any) => ({
-    ...transform,
-    y: 0,
-  });
 
   const handleGroupHotkeyKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     event.preventDefault();
@@ -1286,6 +1639,30 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const tripsFeatureEnabled = !isLite && (!pluginStateReady || pluginEnabled("tips-search"));
   const obsidianFeatureEnabled = !isLite && (!pluginStateReady || (pluginEnabled("core-obsidian") && pluginEnabled("obsidian-search")));
   const workspacesFeatureEnabled = !isLite && (!pluginStateReady || pluginEnabled("workspaces"));
+  const pickingWorkspace = composing && batchMode && workspacesFeatureEnabled;
+  const workspacePlugin = plugins.find(plugin => plugin.id === "workspaces");
+  const mainWindow = !isAuxWindow && !isTodoPanelWindow && !isBubbleWindow;
+  const [desktopNeedsTasks, setDesktopNeedsTasks] = useState(false);
+  const needsTasks = mainWindow && ((activeView === "dashboard" && (settings?.workbenchVisible ?? !hideWorkbench)) || activeView === "tasks" || (activeView === "desktop" && desktopNeedsTasks) ||
+    (paletteOpen && !!deferredPaletteQuery.trim()) || (commandBarOpen && !!deferredCommandBarQuery.trim()));
+  const needsNotes = mainWindow && activeView === "obsidian" && obsidianFeatureEnabled;
+  const needsVaults = needsNotes || (obsidianFeatureEnabled && settingsSection === "obsidian" &&
+    (isAuxWindow || !!localAuxPanel || activeView === "settings"));
+
+  useEffect(() => {
+    let cancelled = false;
+    setTaskLoadError("");
+    if (!needsTasks) {
+      setLocalTasks(null);
+      return;
+    }
+    listLocalTasks().then(tasks => {
+      if (!cancelled) setLocalTasks(tasks);
+    }).catch(error => {
+      if (!cancelled) setTaskLoadError(String(error));
+    });
+    return () => { cancelled = true; };
+  }, [needsTasks, taskRevision]);
   const effectivePlugins = useMemo(
     () => plugins.map((plugin) => {
       if (plugin.id === "obsidian-search" && !obsidianFeatureEnabled) {
@@ -1364,6 +1741,110 @@ export function MainApp({ windowLabel }: MainAppProps) {
     })
   );
 
+  const [dockResourceIds, setDockResourceIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [dockScopeLabel, setDockScopeLabel] = useState("全局常用栏");
+  const [orbitDesktopFocusTab, setOrbitDesktopFocusTab] = useState<string | null>(null);
+  const [orbitDesktopFocusSeq, setOrbitDesktopFocusSeq] = useState(0);
+
+  const syncDockMetaFromLabState = useCallback((payload: LabState | null | undefined) => {
+    if (!payload) return;
+    const ids = new Set<string>();
+    for (const entry of payload.dockEntries ?? []) {
+      if (entry.type === "item") {
+        ids.add(entry.resourceId);
+      } else if (entry.type === "folder") {
+        for (const child of entry.items ?? []) {
+          ids.add(child.resourceId);
+        }
+      }
+    }
+    setDockResourceIds(ids);
+    const scope = payload.settings?.dock?.scope ?? "global";
+    if (scope === "perDesktop") {
+      const desk = (payload.desktops ?? []).find((d) => d.id === payload.activeDesktopId);
+      setDockScopeLabel(desk ? `桌面：${desk.name}` : "当前桌面常用栏");
+    } else {
+      setDockScopeLabel("全局常用栏");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!mainWindow || !isTauriRuntime()) return;
+    let active = true;
+    void invoke<LabState>("d0_get_state")
+      .then((payload) => {
+        if (active) syncDockMetaFromLabState(payload);
+      })
+      .catch(() => {});
+    const offState = listen<LabState>("d0://state-changed", (event) => {
+      syncDockMetaFromLabState(event.payload);
+    });
+    const offFocusTab = listen<string>("d0://focus-tab", (event) => {
+      const nextTab = typeof event.payload === "string" ? event.payload.trim() : "";
+      if (nextTab) {
+        setOrbitDesktopFocusTab(nextTab);
+        setOrbitDesktopFocusSeq((n) => n + 1);
+      }
+      setLegacyDesktopEditorOpen(false);
+      setActiveView("desktop");
+    });
+    return () => {
+      active = false;
+      void offState.then((unlisten) => unlisten()).catch(() => {});
+      void offFocusTab.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, [mainWindow, syncDockMetaFromLabState]);
+
+  const addResourcesToOrbitDock = useCallback(async (resourceIds: string[]) => {
+    if (!isTauriRuntime() || resourceIds.length === 0) return;
+    try {
+      const res = await invoke<{
+        state: LabState;
+        added: number;
+        alreadyInDock: number;
+      }>("d0_dock_add_resources", { resourceIds, scopeKey: null });
+      syncDockMetaFromLabState(res.state);
+      if (res.added > 0) {
+        if (resourceIds.length === 1) {
+          const single = items.find((it) => it.id === resourceIds[0]);
+          setToast(single ? `已将「${single.title}」移动到 Orbit Dock` : "已移动到 Orbit Dock");
+        } else {
+          setToast(
+            res.alreadyInDock > 0
+              ? `已添加 ${res.added} 项到 Orbit Dock（${res.alreadyInDock} 项已在栏内）`
+              : `已添加 ${res.added} 项到 Orbit Dock`
+          );
+        }
+      } else if (res.alreadyInDock > 0) {
+        setToast(resourceIds.length === 1 ? "该资源已在 Orbit Dock 中" : "所选资源均已在 Orbit Dock 中");
+      }
+    } catch (error) {
+      setToast(`移动到 Orbit Dock 失败：${String(error)}`, "error");
+    }
+  }, [items, setToast, syncDockMetaFromLabState]);
+
+  const removeResourceFromOrbitDock = useCallback(async (item: OrbitItem) => {
+    if (!isTauriRuntime()) return;
+    try {
+      const nextState = await invoke<LabState>("d0_dock_remove_resource", {
+        resourceId: item.id,
+        scopeKey: null
+      });
+      syncDockMetaFromLabState(nextState);
+      setToast(`已将「${item.title}」从 Orbit Dock 移出`);
+    } catch (error) {
+      setToast(`从 Orbit Dock 移出失败：${String(error)}`, "error");
+    }
+  }, [setToast, syncDockMetaFromLabState]);
+
+  const toggleResourceOrbitDock = useCallback((item: OrbitItem) => {
+    if (dockResourceIds.has(item.id)) {
+      void removeResourceFromOrbitDock(item);
+    } else {
+      void addResourcesToOrbitDock([item.id]);
+    }
+  }, [addResourcesToOrbitDock, dockResourceIds, removeResourceFromOrbitDock]);
+
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id as string);
   };
@@ -1371,6 +1852,13 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const customCollisionDetection = (args: any) => {
     // 1. Get collisions from both pointerWithin and rectIntersection
     const pointerCollisions = pointerWithin(args);
+    const activeIdStr = String(args.active.id);
+    if (!activeIdStr.startsWith("subtag-sortable-")) {
+      const dockHit = pointerCollisions.find((c) => String(c.id) === "droppable-orbit-dock");
+      if (dockHit) {
+        return [dockHit];
+      }
+    }
     const rectCollisions = rectIntersection(args);
     
     // Merge them to ensure active card overlap is detected even if mouse pointer is outside
@@ -1390,15 +1878,16 @@ export function MainApp({ windowLabel }: MainAppProps) {
     
     const resolvedCollisions = [...collisions];
     const activeId = args.active.id;
-    const activeItem = items.find((item) => item.id === activeId);
+    const activeItem = itemById.get(String(activeId));
     const activeSubTag = activeItem ? (activeItem.subTag || "") : "";
     
     for (const collision of collisions) {
       const collisionIdStr = String(collision.id);
+      if (collisionIdStr === "droppable-orbit-dock") continue;
       
       // If it's a resource card collision
       if (!collisionIdStr.startsWith("droppable-subtag-")) {
-        const collidedItem = items.find((item) => item.id === collisionIdStr);
+        const collidedItem = itemById.get(collisionIdStr);
         if (collidedItem) {
           const itemSubTag = collidedItem.subTag || "";
           
@@ -1443,10 +1932,34 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveId(null);
     const { active, over } = event;
-    if (!over) return;
-
     const activeIdStr = active.id as string;
+    if (!over) {
+      if (isTauriRuntime() && !activeIdStr.startsWith("subtag-sortable-")) {
+        void invoke<{
+          hit: boolean;
+          added: number;
+          alreadyInDock: boolean;
+        }>("d0_dock_drop_resource_at_cursor", { resourceId: activeIdStr })
+          .then((res) => {
+            if (!res.hit) return;
+            const item = itemById.get(activeIdStr);
+            if (res.added > 0) {
+              setToast(item ? `已将「${item.title}」拖入 Orbit Dock` : "已拖入 Orbit Dock");
+            } else if (res.alreadyInDock) {
+              setToast(item ? `「${item.title}」已在 Orbit Dock 中` : "该资源已在 Orbit Dock 中");
+            }
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
     const overIdStr = over.id as string;
+
+    if (overIdStr === "droppable-orbit-dock" && !activeIdStr.startsWith("subtag-sortable-")) {
+      void addResourcesToOrbitDock([activeIdStr]);
+      return;
+    }
 
     // Sub-directory drag sorting
     if (activeIdStr.startsWith("subtag-sortable-")) {
@@ -1492,28 +2005,36 @@ export function MainApp({ windowLabel }: MainAppProps) {
       }
 
       if (targetSubTag !== null) {
-        const activeItem = items.find((item) => item.id === activeIdStr);
+        const activeItem = itemById.get(activeIdStr);
         if (activeItem && (activeItem.subTag || "") !== targetSubTag) {
-          setBusy(true);
-          updateItem({ ...activeItem, subTag: targetSubTag })
+          const previousItem = activeItem;
+          const optimistic = { ...activeItem, subTag: targetSubTag };
+          applyItemUpdate(optimistic);
+          updateItem(optimistic)
             .then((updated) => applyItemUpdate(updated))
-            .catch((err) => setToast(`移动失败: ${String(err)}`))
-            .finally(() => setBusy(false));
+            .catch((err) => {
+              applyItemUpdate(previousItem);
+              setToast(`移动失败: ${String(err)}`, "error");
+            });
         }
         return;
       }
     }
 
     // 2. Drop on another card belonging to a different subTag
-    const activeItem = items.find((item) => item.id === activeIdStr);
-    const overItem = items.find((item) => item.id === overIdStr);
+    const activeItem = itemById.get(activeIdStr);
+    const overItem = itemById.get(overIdStr);
     if (activeItem && overItem && (activeItem.subTag || "") !== (overItem.subTag || "")) {
       const targetSubTag = overItem.subTag || "";
-      setBusy(true);
-      updateItem({ ...activeItem, subTag: targetSubTag })
+      const previousItem = activeItem;
+      const optimistic = { ...activeItem, subTag: targetSubTag };
+      applyItemUpdate(optimistic);
+      updateItem(optimistic)
         .then((updated) => applyItemUpdate(updated))
-        .catch((err) => setToast(`移动失败: ${String(err)}`))
-        .finally(() => setBusy(false));
+        .catch((err) => {
+          applyItemUpdate(previousItem);
+          setToast(`移动失败: ${String(err)}`, "error");
+        });
       return;
     }
 
@@ -1556,13 +2077,26 @@ export function MainApp({ windowLabel }: MainAppProps) {
   };
 
   function applySnapshot(snapshot: Awaited<ReturnType<typeof loadSnapshot>>) {
-    setItems(snapshot.items);
+    if (!isAuxWindow || (auxCatalogNeeded.current && snapshot.itemCount === undefined)) {
+      // Imports and explicit reloads can replace Tips without changing IDs.
+      tripCountScope.current = null;
+      setTripCountRevision(value => value + 1);
+      setItems(snapshot.items);
+      setSelectedIds(previous => {
+        if (!previous.length) return previous;
+        const available = new Set(snapshot.items.map(item => item.id));
+        const remaining = previous.filter(id => available.has(id));
+        return remaining.length === previous.length ? previous : remaining;
+      });
+    }
+    if (isAuxWindow) setAuxItemCount(snapshot.itemCount ?? snapshot.items.length);
     setGroups(snapshot.groups);
     setCommands(snapshot.commands);
     setPlugins(snapshot.plugins);
     setThemes(snapshot.themes);
     setSettings(snapshot.settings);
-    setLogs(snapshot.logs);
+    setLogRevision(value => value + 1);
+    setSnapshotLoading(false);
   }
 
   function applyPluginStateUpdate(update: PluginStateUpdate) {
@@ -1572,7 +2106,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   function applyItemUpdate(item: OrbitItem) {
-    setItems((previous) => upsertItemById(previous, item));
+    const compact = compactCatalogItem(item);
+    setItems((previous) => upsertItemById(previous, compact));
   }
 
   function replaceResourceMotionTimer(key: string, durationMs: number, callback: () => void) {
@@ -1617,6 +2152,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     resourceDeletionAnimationCompletedRef.current.delete(id);
     resourceDeletionBackendCompletedRef.current.delete(id);
     setItems((previous) => removeItemById(previous, id));
+    setSelectedIds(previous => previous.includes(id) ? previous.filter(key => key !== id) : previous);
     setDeletingResourceIds((previous) =>
       previous.filter((candidate) => candidate !== id)
     );
@@ -1680,13 +2216,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   async function reload() {
-    const snapshot = await loadSnapshot();
+    const wasHotkeyBinderEnabled = prevHotkeyBinderEnabledRef.current;
+    const snapshot = await loadSnapshot(isAuxWindow && !auxCatalogNeeded.current ? "aux" : "main");
     applySnapshot(snapshot);
-    if (snapshot.plugins.some((p) => p.id === "hotkey-binder" && p.enabled)) {
+    if (isAuxWindow) return snapshot;
+    const nextHotkeyBinderEnabled = snapshot.plugins.some((p) => p.id === "hotkey-binder" && p.enabled);
+    if (nextHotkeyBinderEnabled && wasHotkeyBinderEnabled) {
+      // Cold boot (false -> true) lets the hotkeyBinderEnabled useEffect perform
+      // the single initial fetch; subsequent reloads refresh hotkeys explicitly.
       void fetchGroupHotkeys();
       void fetchSubTagHotkeys();
       void fetchItemHotkeys();
-    } else {
+    } else if (!nextHotkeyBinderEnabled) {
       setHotkeysBoundToGroup({});
       setHotkeysBoundToSubTag({});
       setHotkeysBoundToItem({});
@@ -1694,34 +2235,39 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return snapshot;
   }
 
-  async function refreshTripCounts(scopeItems = items) {
-    if (scopeItems.length === 0) {
-      setTripCounts({});
-      return;
-    }
-    const counts = await tripCountForItems(scopeItems.map((item) => item.id));
-    setTripCounts(counts);
-  }
-
   async function refreshTripSearch(queryText = tripsQuery) {
+    const seq = ++tripSearchSeqRef.current;
     const results = await searchTrips(queryText);
-    setTripSearchResults(results);
+    if (seq === tripSearchSeqRef.current) {
+      setTripSearchResults(results);
+    }
   }
 
   async function handleTripsChanged() {
-    await refreshTripCounts();
-    await refreshTripSearch();
+    tripCountScope.current = null;
+    setTripCountRevision(value => value + 1);
+    if (activeView === "trips") await refreshTripSearch();
   }
 
   async function refreshObsidian(queryText = obsidianQuery, vaultId = activeObsidianVault) {
+    const seq = ++obsidianSearchSeqRef.current;
+    if (!needsNotes) {
+      if (needsVaults) {
+        const vaults = await listObsidianVaults();
+        if (seq === obsidianSearchSeqRef.current) setObsidianVaults(vaults);
+      }
+      return;
+    }
     const [vaultList, taskList, noteList] = await Promise.all([
       listObsidianVaults(),
-      listObsidianTasks({ includeCompleted: false, query: queryText }),
+      noteTaskPage({ filter: "open", query: queryText, today: todayKey(), vaultId: vaultId === "all" ? undefined : vaultId }),
       listObsidianNotes({ vaultId: vaultId === "all" ? undefined : vaultId, query: queryText })
     ]);
-    setObsidianVaults(vaultList);
-    setObsidianTasks(taskList);
-    setObsidianNotes(noteList);
+    if (seq === obsidianSearchSeqRef.current) {
+      setObsidianVaults(vaultList);
+      setObsidianCounts(taskList.counts);
+      setObsidianNotes(noteList);
+    }
   }
 
   async function handleObsidianChanged() {
@@ -1729,7 +2275,85 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   useEffect(() => {
-    reload().catch((error) => setToast(`加载失败：${String(error)}`));
+    if (isTodoPanelWindow) {
+      loadWindowAppearance().then(({ themes, settings }) => {
+        setThemes(themes);
+        setSettings(settings);
+      }).catch(error => setToast(`待办外观加载失败：${String(error)}`, "error"))
+        .finally(() => setSnapshotLoading(false));
+      return;
+    }
+    reload()
+      .catch((error) => setToast(`加载失败：${String(error)}`, "error"))
+      .finally(() => setSnapshotLoading(false));
+  }, [isTodoPanelWindow]);
+
+  useEffect(() => {
+    if (!mainWindow || activeView !== "logs" || snapshotLoading) {
+      setLogs(previous => previous.length ? [] : previous);
+      return;
+    }
+    let cancelled = false;
+    setLogError("");
+    setLoadingLogs(true);
+    loadCatalogLogs()
+      .then(next => { if (!cancelled) setLogs(next); })
+      .catch(error => { if (!cancelled) setLogError(String(error)); })
+      .finally(() => { if (!cancelled) setLoadingLogs(false); });
+    return () => { cancelled = true; };
+  }, [mainWindow, activeView, snapshotLoading, logRevision]);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let frame1 = 0;
+    let frame2 = 0;
+    frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        revealCurrentWindow();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+    };
+  }, []);
+
+  useEffect(() => {
+    const currentWindow = getAppWindow();
+    if (!currentWindow || !isTauriRuntime()) return;
+    let disposed = false;
+    let resizeTimer: number | null = null;
+    let unlistenResize: (() => void) | null = null;
+
+    const syncMaximized = () => {
+      void currentWindow
+        .isMaximized()
+        .then((maximized) => {
+          if (!disposed) setIsWindowMaximized(maximized);
+        })
+        .catch(() => undefined);
+    };
+
+    syncMaximized();
+    void currentWindow
+      .onResized(() => {
+        if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          resizeTimer = null;
+          syncMaximized();
+        }, 80);
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlistenResize = unlisten;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      disposed = true;
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      unlistenResize?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -1737,10 +2361,32 @@ export function MainApp({ windowLabel }: MainAppProps) {
     let disposed = false;
     const disposers: Array<() => void> = [];
 
+    let countTimer = 0;
+    let countRequest = 0;
+    const refreshCount = () => {
+      if (!isAuxWindow) return;
+      window.clearTimeout(countTimer);
+      const request = ++countRequest;
+      countTimer = window.setTimeout(() => {
+        void loadCatalogCount().then(count => {
+          if (!disposed && countRequest === request) setAuxItemCount(count);
+        }).catch(console.error);
+      }, 150);
+    };
     void Promise.all([
-      listen<OrbitItem>("orbit://item-created", (event) => applyItemUpdate(event.payload)),
-      listen<OrbitItem>("orbit://item-updated", (event) => applyItemUpdate(event.payload)),
-      listen<{ id: string }>("orbit://item-deleted", (event) => applyItemDeletion(event.payload.id)),
+      ...(!isTodoPanelWindow ? [
+        listen<OrbitItem>("orbit://item-created", (event) => {
+          refreshCount();
+          if (mainWindow || auxCatalogNeeded.current) applyItemUpdate(event.payload);
+        }),
+        listen<OrbitItem>("orbit://item-updated", (event) => {
+          if (mainWindow || auxCatalogNeeded.current) applyItemUpdate(event.payload);
+        }),
+        listen<{ id: string }>("orbit://item-deleted", (event) => {
+          refreshCount();
+          if (mainWindow || auxCatalogNeeded.current) applyItemDeletion(event.payload.id);
+        })
+      ] : []),
       listen<AppSettings>("orbit://settings-updated", (event) => setSettings(event.payload)),
       listen<PluginStateUpdate>("orbit://plugin-state-updated", (event) => applyPluginStateUpdate(event.payload))
     ])
@@ -1755,35 +2401,74 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
     return () => {
       disposed = true;
+      window.clearTimeout(countTimer);
       disposers.splice(0).forEach((dispose) => dispose());
     };
   }, []);
 
   useEffect(() => {
-    if (!tripsFeatureEnabled) {
-      setTripCounts({});
+    if (!mainWindow || !tripsFeatureEnabled || !items.length) {
+      tripCountScope.current = null;
+      setTripCounts(previous => Object.keys(previous).length ? {} : previous);
       return;
     }
-    refreshTripCounts(items).catch((error) => console.warn("Failed to load trip counts", error));
-  }, [items, tripsFeatureEnabled]);
+    const scope = tripCountScope.current;
+    if (scope && ("pending" in scope
+      ? scope.pending.length === items.length && items.every((item, i) => scope.pending[i] === item.id)
+      : scope.size === items.length && items.every(item => Object.prototype.hasOwnProperty.call(scope.counts, item.id))
+    )) return;
+    const request = { pending: items.map(item => item.id) };
+    tripCountScope.current = request;
+    void tripCountForItems(request.pending).then(counts => {
+      if (tripCountScope.current !== request) return;
+      tripCountScope.current = { size: request.pending.length, counts };
+      setTripCounts(counts);
+    }).catch(error => {
+      if (tripCountScope.current !== request) return;
+      tripCountScope.current = null;
+      console.warn("Failed to load trip counts", error);
+    });
+  }, [items, tripsFeatureEnabled, mainWindow, tripCountRevision]);
 
   useEffect(() => {
-    if (!tripsFeatureEnabled) {
+    if (!mainWindow || activeView !== "trips" || !tripsFeatureEnabled) {
       setTripSearchResults([]);
       return;
     }
-    refreshTripSearch(tripsQuery).catch((error) => console.warn("Failed to search trips", error));
-  }, [tripsQuery, tripsFeatureEnabled]);
+    const delayMs = tripsQuery.trim().length > 0 ? 150 : 0;
+    const timer = window.setTimeout(() => {
+      refreshTripSearch(tripsQuery).catch((error) => console.warn("Failed to search trips", error));
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      tripSearchSeqRef.current += 1;
+    };
+  }, [tripsQuery, tripsFeatureEnabled, activeView, mainWindow]);
 
   useEffect(() => {
-    if (!obsidianFeatureEnabled) {
-      setObsidianVaults([]);
-      setObsidianTasks([]);
+    if (!needsNotes) {
+      setObsidianCounts({ open: 0, today: 0 });
       setObsidianNotes([]);
+    }
+    if (!needsVaults) {
+      setObsidianVaults([]);
       return;
     }
-    refreshObsidian(obsidianQuery, activeObsidianVault).catch((error) => console.warn("Failed to load Obsidian index", error));
-  }, [obsidianQuery, activeObsidianVault, obsidianFeatureEnabled]);
+    const delayMs = obsidianQuery.trim().length > 0 ? 150 : 0;
+    const timer = window.setTimeout(() => {
+      refreshObsidian(obsidianQuery, activeObsidianVault).catch((error) => console.warn("Failed to load Obsidian index", error));
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      obsidianSearchSeqRef.current += 1;
+    };
+  }, [obsidianQuery, activeObsidianVault, needsNotes, needsVaults]);
+
+  useLayoutEffect(() => {
+    const el = workspaceScrollRef.current;
+    if (!el) return;
+    el.scrollTop = viewScrollTopsRef.current[activeView] ?? 0;
+  }, [activeView]);
 
   useEffect(() => {
     if (!pluginStateReady) return;
@@ -1792,10 +2477,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
       setTripPanelItem(null);
       setTripPanelHighlightId(null);
     }
-    if (activeView === "obsidian" && !obsidianFeatureEnabled) {
+    if ((activeView === "obsidian" && !obsidianFeatureEnabled) ||
+        (activeView === "workspaces" && isLite)) {
       setActiveView("dashboard");
     }
-  }, [activeView, pluginStateReady, tripsFeatureEnabled, obsidianFeatureEnabled]);
+  }, [activeView, pluginStateReady, tripsFeatureEnabled, obsidianFeatureEnabled, workspacesFeatureEnabled]);
 
   useEffect(() => {
     if (!pluginStateReady) return;
@@ -1849,13 +2535,20 @@ export function MainApp({ windowLabel }: MainAppProps) {
       if (!obsidianFeatureEnabled) return;
       void handleObsidianChanged();
     };
+    const off = isTauriRuntime() && (isTodoPanelWindow || obsidianFeatureEnabled)
+      ? listen("orbit://obsidian-changed", () => {
+          if (isTodoPanelWindow || activeViewRef.current === "tasks") setTodoRevision(n => n + 1);
+          if (!isTodoPanelWindow && (needsNotes || needsVaults)) onObsidianChanged();
+        })
+      : undefined;
     window.addEventListener("orbit-open-obsidian", onOpenObsidian);
     window.addEventListener("orbit://obsidian-changed", onObsidianChanged);
     return () => {
+      void off?.then(fn => fn()).catch(console.error);
       window.removeEventListener("orbit-open-obsidian", onOpenObsidian);
       window.removeEventListener("orbit://obsidian-changed", onObsidianChanged);
     };
-  }, [obsidianQuery, activeObsidianVault, obsidianFeatureEnabled]);
+  }, [obsidianQuery, activeObsidianVault, obsidianFeatureEnabled, needsNotes, needsVaults]);
 
   useEffect(() => {
     if (!isTodoPanelWindow || !todoPanelPayload.noteId) return;
@@ -1877,7 +2570,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return () => {
       cancelled = true;
     };
-  }, [isTodoPanelWindow, todoPanelPayload.noteId]);
+  }, [isTodoPanelWindow, todoPanelPayload.noteId, todoRevision]);
 
   useEffect(() => {
     if (!isTodoPanelWindow || !isTauriRuntime()) return;
@@ -1919,7 +2612,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
           setActiveView("dashboard");
           setEditor({ mode: "create", input: makeEmptyInput() });
         } else if (action === "workspace") {
-          setActiveView("dashboard");
+          setActiveView(isLite ? "dashboard" : "workspaces");
           setActiveGroup("all");
         } else if (action === "recent") {
           setActiveView("dashboard");
@@ -1942,7 +2635,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       disposed = true;
       unlisten?.();
     };
-  }, [isTodoPanelWindow, isAuxWindow, isBubbleWindow]);
+  }, [isTodoPanelWindow, isAuxWindow, isBubbleWindow, workspacesFeatureEnabled]);
 
   useEffect(() => {
     if (isTodoPanelWindow || isAuxWindow || isBubbleWindow || !isTauriRuntime()) return;
@@ -1973,6 +2666,39 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }, [isTodoPanelWindow, isAuxWindow, isBubbleWindow, pluginHost]);
 
 
+  const layerItem = useRef<(id: string) => void>(() => {});
+  layerItem.current = id => {
+    const item = items.find(item => item.id === id);
+    if (item) void openItem(item);
+  };
+  useEffect(() => {
+    if (!mainWindow || !isTauriRuntime()) return;
+    const subscriptions = [
+      listen<string>("orbit://layer-item", ({ payload }) => layerItem.current(payload)),
+      listen<Array<Pick<OrbitItem, "id" | "target" | "icon">>>("orbit://shortcut-icons", ({ payload }) => {
+        const icons = new Map(payload.map(change => [change.id, change]));
+        setItems(previous => previous.map(item => {
+          const update = icons.get(item.id);
+          return update && update.target === item.target && !item.icon.startsWith("data:image/") && !isCatalogImage(item.icon)
+            ? { ...item, icon: update.icon } : item;
+        }));
+      }, { target: "main" }),
+      listen("orbit://tasks-changed", () => setTaskRevision(n => n + 1), { target: "main" }),
+      listen<string>("orbit://layer-navigate", ({ payload }) => {
+        setPaletteOpen(payload === "search");
+        if (payload === "desktop") setActiveView("desktop");
+        if (payload === "tasks") openTasks();
+        if (payload.startsWith("tasks/")) openTasks(workspacesFeatureEnabled ? payload.slice(6) : "");
+        if (payload === "shelf" || payload.startsWith("shelf/")) openShelf(payload.slice(6));
+        if (payload === "workspaces") {
+          if (!isLite) setActiveView("workspaces");
+          else setToast("精简版未包含工作区插件");
+        }
+      })
+    ];
+    return () => { for (const off of subscriptions) void off.then(unlisten => unlisten()).catch(console.error); };
+  }, [mainWindow, openTasks, openShelf, workspacesFeatureEnabled]);
+
   function focusSearch() {
     setActiveView("dashboard");
     requestAnimationFrame(() => searchInputRef.current?.focus());
@@ -1986,7 +2712,124 @@ export function MainApp({ windowLabel }: MainAppProps) {
     setDialog(null);
     setSelectedPlugin(null);
     setContextMenu(null);
+    setSubTagSelectModal(null);
+    setSubTagSelectSearch("");
+    setResourcePathRepairOpen(false);
   }
+
+  const escapeDispatcherRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  escapeDispatcherRef.current = (event: KeyboardEvent): boolean => {
+    if (isRecordingHotkey || isRecordingMinimizeHotkey) {
+      return false;
+    }
+
+    if (contextMenu) {
+      setContextMenu(null);
+      return true;
+    }
+
+    if (hasOpenModalInStack()) {
+      return dismissTopModalOnEscape();
+    }
+
+    if (subTagSelectModal?.isOpen) {
+      setSubTagSelectModal(null);
+      setSubTagSelectSearch("");
+      return true;
+    }
+
+    if (dialog) {
+      if (dialog.type === "batch-workspace" && busy) return true;
+      setDialog(null);
+      return true;
+    }
+
+    if (importPreview) {
+      if (!busy) closeImportPreview();
+      return true;
+    }
+
+    if (resourcePathRepairOpen) {
+      setResourcePathRepairOpen(false);
+      return true;
+    }
+
+    if (backupOpen) {
+      setBackupOpen(false);
+      return true;
+    }
+
+    if (selectedPlugin) {
+      setSelectedPlugin(null);
+      return true;
+    }
+
+    if (editor) {
+      setEditor(null);
+      return true;
+    }
+
+    if (tripPanelItem) {
+      setTripPanelItem(null);
+      setTripPanelHighlightId(null);
+      return true;
+    }
+
+    if (localAuxPanel) {
+      setLocalAuxPanel(null);
+      return true;
+    }
+
+    if (showOnboarding) {
+      return true;
+    }
+
+    if (commandBarOpen) {
+      setCommandBarOpen(false);
+      return true;
+    }
+
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      return true;
+    }
+
+    if (activeView === "desktop") {
+      // The layout menu restores focus on Escape before a second Escape exits.
+      if (document.querySelector('.orbit-scene[data-editing=true], .desk-orb[aria-expanded=true]')) return false;
+      setActiveView("dashboard");
+      return true;
+    }
+
+    const activeElement = document.activeElement;
+    const isInput = Boolean(
+      activeElement &&
+        (activeElement.tagName === "INPUT" ||
+          activeElement.tagName === "TEXTAREA" ||
+          activeElement.getAttribute("contenteditable") === "true")
+    );
+
+    if (isInput) {
+      const inputEl = activeElement as HTMLInputElement;
+      if (inputEl.value && inputEl.value.trim().length > 0) {
+        if (activeElement === searchInputRef.current) {
+          if (activeView === "dashboard") setQuery("");
+          else if (activeView === "trips") setTripsQuery("");
+          else if (activeView === "obsidian") setObsidianQuery("");
+          return true;
+        }
+        return true;
+      }
+    }
+
+    const minimizeKey = settings?.globalMinimizeHotkey ?? "Escape";
+    if (minimizeKey.trim() !== "" && matchesConfiguredHotkey(event, minimizeKey)) {
+      closeWindow();
+      return true;
+    }
+
+    return false;
+  };
 
   const openCommandBar = () => {
     setCommandBarQuery("");
@@ -1997,6 +2840,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   useEffect(() => {
     return installDesktopShell({
       closeTransientUi,
+      onEscape: (event) => escapeDispatcherRef.current(event),
       focusSearch,
       openCommandPalette: () => setPaletteOpen(true),
       openCommandBar: () => {
@@ -2012,7 +2856,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         setSettingsSection(sectionFromPanel(panel as AuxPanel));
       },
       refreshResources: async () => {
-        await reload();
+        if (!isTodoPanelWindow) await reload();
       },
       toggleSafeMode,
       focusGroup: (groupId) => setActiveGroup(groupId),
@@ -2084,68 +2928,80 @@ export function MainApp({ windowLabel }: MainAppProps) {
   useEffect(() => {
     if (!contextMenu) return;
     const closeMenu = () => setContextMenu(null);
-    window.addEventListener("pointerdown", closeMenu);
+    const handleScroll = (event: Event) => {
+      if (event.target instanceof Node && contextMenuRef.current?.contains(event.target)) {
+        return;
+      }
+      closeMenu();
+    };
     window.addEventListener("resize", closeMenu);
-    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("scroll", handleScroll, true);
     return () => {
-      window.removeEventListener("pointerdown", closeMenu);
       window.removeEventListener("resize", closeMenu);
-      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [contextMenu]);
 
   useEffect(() => {
-    const handleWindowEscKey = (event: KeyboardEvent) => {
-      if (isRecordingHotkey || isRecordingMinimizeHotkey) {
-        return;
-      }
+    setSearchHighlightIndex(-1);
+  }, [deferredQuery, activeGroup, activeView]);
 
-      const isEsc = event.key === "Escape";
-      const minimizeKey = settings?.globalMinimizeHotkey ?? "Escape";
+  useEffect(() => {
+    const container = groupTabsScrollRef.current;
+    if (!container) return;
+    const activeTab = container.querySelector<HTMLElement>(`[data-group-id="${escapeCssAttr(activeGroup)}"]`);
+    activeTab?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "auto" });
+  }, [activeGroup]);
 
-      let keyName = event.key;
-      if (keyName === " ") keyName = "Space";
-      if (keyName.length === 1) keyName = keyName.toUpperCase();
-      else keyName = keyName.charAt(0).toUpperCase() + keyName.slice(1);
+  const customMinimizeHotkeyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  customMinimizeHotkeyRef.current = (event: KeyboardEvent) => {
+    if (isRecordingHotkey || isRecordingMinimizeHotkey) return;
+    if (event.key === "Escape") return;
 
-      const targetKey = minimizeKey.split("+").pop()?.trim() ?? "Escape";
-      const isConfiguredMinimizeKey = keyName === targetKey || event.key === targetKey;
+    const minimizeKey = settings?.globalMinimizeHotkey ?? "Escape";
+    if (!minimizeKey.trim() || !matchesConfiguredHotkey(event, minimizeKey)) return;
 
-      if (!isEsc && !isConfiguredMinimizeKey) return;
-      if (commandBarOpen || contextMenu) return;
+    const hasAnyOverlay =
+      Boolean(contextMenu) ||
+      hasOpenModalInStack() ||
+      Boolean(subTagSelectModal?.isOpen) ||
+      Boolean(dialog) ||
+      Boolean(importPreview) ||
+      resourcePathRepairOpen ||
+      backupOpen ||
+      Boolean(selectedPlugin) ||
+      Boolean(editor) ||
+      Boolean(tripPanelItem) ||
+      Boolean(localAuxPanel) ||
+      showOnboarding ||
+      commandBarOpen ||
+      paletteOpen;
+    if (hasAnyOverlay) return;
 
-      const activeElement = document.activeElement;
-      const isInput = activeElement && (activeElement.tagName === "INPUT" || activeElement.tagName === "TEXTAREA" || activeElement.getAttribute("contenteditable") === "true");
+    const activeElement = document.activeElement;
+    const isInput = Boolean(
+      activeElement &&
+        (activeElement.tagName === "INPUT" ||
+          activeElement.tagName === "TEXTAREA" ||
+          activeElement.getAttribute("contenteditable") === "true")
+    );
+    const hasModifier = event.ctrlKey || event.altKey || event.metaKey;
+    if (isInput && !hasModifier) return;
 
-      if (isInput) {
-        const inputEl = activeElement as HTMLInputElement;
-        if (inputEl.value && inputEl.value.trim().length > 0) {
-          if (inputEl.classList.contains("search-input") || inputEl.placeholder?.includes("搜索")) {
-            setQuery("");
-            event.preventDefault();
-            return;
-          }
-          return;
-        }
-      }
+    event.preventDefault();
+    event.stopPropagation();
+    closeWindow();
+  };
 
-      event.preventDefault();
-      event.stopPropagation();
-      closeWindow();
+  useEffect(() => {
+    const handleCustomMinimizeKey = (event: KeyboardEvent) => {
+      customMinimizeHotkeyRef.current(event);
     };
-
-    window.addEventListener("keydown", handleWindowEscKey, true);
+    window.addEventListener("keydown", handleCustomMinimizeKey, true);
     return () => {
-      window.removeEventListener("keydown", handleWindowEscKey, true);
+      window.removeEventListener("keydown", handleCustomMinimizeKey, true);
     };
-  }, [
-    settings?.globalMinimizeHotkey,
-    isRecordingHotkey,
-    isRecordingMinimizeHotkey,
-    commandBarOpen,
-    contextMenu,
-    query,
-  ]);
+  }, []);
 
   useLayoutEffect(() => {
     if (!contextMenu || !contextMenuRef.current) return;
@@ -2161,6 +3017,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
   useEffect(() => {
     const currentWindow = getAppWindow();
     const unlisteners: (() => void)[] = [];
+    const dropOnShelf = (paths: string[], x: number, y: number) => {
+      if (editorRef.current || (activeViewRef.current !== "shelf" &&
+          !document.elementFromPoint(x, y)?.closest(".scene-shelf-box"))) return false;
+      if (!paths.length) {
+        setToast("无法取得本地路径，请手动粘贴完整路径");
+        return true;
+      }
+      void import("./features/shelf/store").then(({ addEntries }) => {
+        setToast(`已暂存 ${addEntries("path", paths)} 项`);
+      }).catch(error => setToast(String(error)));
+      return true;
+    };
     if (currentWindow && isTauriRuntime()) {
       let scaleFactor = window.devicePixelRatio || 1;
       void currentWindow.scaleFactor().then((value) => {
@@ -2207,6 +3075,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
           setToast(`已通过拖拽填入文件路径：${fileName}`);
           return;
         }
+        if (dropOnShelf(payload.paths, logicalPosition.x, logicalPosition.y)) return;
         void createDroppedResources(payload.paths, destinationGroup);
       }).then((unlisten) => {
         unlisteners.push(unlisten);
@@ -2249,6 +3118,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       );
       setExternalDropGroupId(null);
       const paths = droppedPathsFromBrowserEvent(event);
+      if (dropOnShelf(paths, event.clientX, event.clientY)) return;
       if (paths.length > 0) {
         if (editorRef.current) {
           const path = paths[0];
@@ -2289,27 +3159,33 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }, []);
 
   useEffect(() => {
+    if (!mainWindow) return;
     const unsubscribe = pluginHost.subscribe(() => setPluginHostRevision((revision) => revision + 1));
     pluginHost.start();
     return () => {
       unsubscribe();
       pluginHost.dispose();
     };
-  }, [pluginHost]);
+  }, [pluginHost, mainWindow]);
 
   useEffect(() => {
     if (paletteOpen) pluginHost.startDeferredRuntimes();
   }, [paletteOpen, pluginHost]);
 
   useEffect(() => {
+    if (!paletteOpen) return;
     let cancelled = false;
-    pluginHost.search.query(paletteQuery).then((results) => {
-      if (!cancelled) setPluginResults(results);
-    });
+    const delayMs = deferredPaletteQuery.trim().length > 0 ? 80 : 0;
+    const timer = window.setTimeout(() => {
+      pluginHost.search.query(deferredPaletteQuery).then((results) => {
+        if (!cancelled) setPluginResults(results);
+      });
+    }, delayMs);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [paletteQuery, pluginHost, pluginHostRevision]);
+  }, [paletteOpen, deferredPaletteQuery, pluginHost, pluginHostRevision]);
 
   const activeTheme = useMemo(() => {
     return themes.find((theme) => theme.id === settings?.activeThemeId) ?? themes[0];
@@ -2317,20 +3193,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
   useEffect(() => {
     if (!activeTheme) return;
-    const root = document.documentElement;
-    root.dataset.theme = activeTheme.id;
-    if (activeTheme.id.startsWith("atelier-")) {
-      root.dataset.themeStyle = "atelier";
-    } else {
-      delete root.dataset.themeStyle;
-    }
-    root.removeAttribute("style");
-    Object.entries(activeTheme.tokens).forEach(([key, value]) => root.style.setProperty(key, value));
+    applyThemeToDocument(activeTheme);
+    persistThemeBootstrap(activeTheme);
   }, [activeTheme]);
 
   const [activeLaunch, setActiveLaunch] =
     useState<WorkspaceLaunchProgress | null>(null);
   const [activeLaunchCancelPending, setActiveLaunchCancelPending] = useState(false);
+  const [retryPending, setRetryPending] = useState(false);
+  const [retryConfirmed, setRetryConfirmed] = useState("");
+  const [foldedLaunchId, setFoldedLaunchId] = useState("");
+  const foldedLaunch = activeLaunch?.status === "done" && activeLaunch.result === "error" &&
+    activeLaunch.retryable && activeLaunch.launchId === foldedLaunchId ? activeLaunch : null;
   const activeLaunchDismissTimerRef = useRef<number | null>(null);
   const lastShownLaunchCompletionRef = useRef<string | null>(null);
 
@@ -2386,15 +3260,22 @@ export function MainApp({ windowLabel }: MainAppProps) {
         lastShownLaunchCompletionRef.current = completionKey;
         clearDismissTimer();
         setActiveLaunch(launch);
-        activeLaunchDismissTimerRef.current = window.setTimeout(() => {
-          setActiveLaunch((current) =>
-            current?.status === "done" &&
-            `${current.workspaceId}:${current.completedAt ?? 0}` === completionKey
-              ? null
-              : current
-          );
-          activeLaunchDismissTimerRef.current = null;
-        }, 1200);
+        if (launch.result === "success") {
+          if (mainWindow) {
+            void import("./features/desktop/layout").then(({ applyWorkspaceLayout }) => {
+              if (lastShownLaunchCompletionRef.current === completionKey) applyWorkspaceLayout(launch.workspaceId);
+            }).catch(e => setToast(`工作区已启动，桌面布局切换失败 · ${String(e)}`));
+          }
+          activeLaunchDismissTimerRef.current = window.setTimeout(() => {
+            setActiveLaunch((current) =>
+              current?.status === "done" &&
+              `${current.workspaceId}:${current.completedAt ?? 0}` === completionKey
+                ? null
+                : current
+            );
+            activeLaunchDismissTimerRef.current = null;
+          }, 1400);
+        }
       } catch {
         clearDismissTimer();
         setActiveLaunch(null);
@@ -2491,7 +3372,32 @@ export function MainApp({ windowLabel }: MainAppProps) {
         : 0
     : 0;
 
-  const [dashboardWorkspaces, setDashboardWorkspaces] = useState<any[]>([]);
+  const [disabledWorkspaces,setDisabledWorkspaces] = useState<Workspace[]>([]);
+  const [dashboardWorkspaces, setDashboardWorkspaces] = useState<Workspace[]>([]);
+  const [lastWorkspaceId, setLastWorkspaceId] = useState(() => {
+    try { return localStorage.getItem(lastWorkspaceKey) ?? ""; }
+    catch { return ""; }
+  });
+  const recentWorkspace = workspacesFeatureEnabled && activeView === "dashboard"
+    ? dashboardWorkspaces.find(ws => ws.id === lastWorkspaceId) : undefined;
+
+  const retryWorkspaceLaunch = async () => {
+    if (!activeLaunch?.retryable || retryPending || !workspacesFeatureEnabled) return;
+    const id = activeLaunch.launchId;
+    if (activeLaunch.retryHasScripts && retryConfirmed !== id) {
+      setRetryConfirmed(id);
+      return;
+    }
+    setRetryConfirmed("");
+    setRetryPending(true);
+    try {
+      await pluginHost.commands.run("workspaces.retry-" + id);
+    } catch (error) {
+      setToast(`无法继续启动工作区 · ${String(error)}`);
+    } finally {
+      setRetryPending(false);
+    }
+  };
 
   const cancelOrDismissWorkspaceLaunch = async () => {
     if (!activeLaunch) return;
@@ -2531,21 +3437,25 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
   };
 
+  const needsWorkspaceList = mainWindow && workspacesFeatureEnabled &&
+    (paletteOpen || commandBarOpen || ["dashboard", "tasks", "desktop", "shelf"].includes(activeView));
   useEffect(() => {
-    if (activeView === "dashboard") {
+    if (!needsWorkspaceList) return;
+    let sequence = 0;
+    const off = observeWorkspaces(async () => {
+      const ticket = ++sequence;
       try {
-        const raw = localStorage.getItem("orbitstart.plugin.workspaces.storage.workspaces");
-        if (raw) {
-          const list = JSON.parse(raw);
-          setDashboardWorkspaces(list.filter((w: any) => w.enabled));
-        } else {
-          setDashboardWorkspaces([]);
+        const entries = await readWorkspaces();
+        if (ticket === sequence) {
+          setDashboardWorkspaces(entries.filter(w => w.enabled));
+          setDisabledWorkspaces(entries.filter(w => !w.enabled));
         }
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        if (ticket === sequence) setToast("无法读取工作区，" + String(error));
       }
-    }
-  }, [activeView, pluginHostRevision]);
+    });
+    return () => { sequence++; off(); };
+  }, [needsWorkspaceList, pluginHostRevision]);
 
   const getWorkspaceIcon = (name: string, color?: string, size = 20) => {
     const style = { color: color || "var(--text)" };
@@ -2560,92 +3470,20 @@ export function MainApp({ windowLabel }: MainAppProps) {
   };
 
   const launchWorkspaceFromDashboard = async (wsId: string) => {
+    if (!workspacesFeatureEnabled || !pluginHost?.commands?.run) {
+      setToast("工作区插件尚未就绪，请在插件管理中查看状态");
+      return;
+    }
     if (pluginHost && pluginHost.commands && typeof pluginHost.commands.run === "function") {
       const sanitizedId = wsId.replace(/[^a-zA-Z0-9_\-\.]/g, "_");
       try {
-        setToast("正在启动工作区...");
+
         await pluginHost.commands.run(`workspaces.run-workspace-${sanitizedId}`);
-        const raw = localStorage.getItem("orbitstart.plugin.workspaces.storage.workspaces");
-        if (raw) {
-          setDashboardWorkspaces(JSON.parse(raw).filter((w: any) => w.enabled));
-        }
       } catch (err) {
         console.error(err);
         setToast(`启动工作区失败: ${String(err)}`);
       }
     }
-  };
-
-  const createWorkspaceFromActiveGroup = () => {
-    if (selectedIds.length === 0) return;
-
-    const selectedItems = selectedIds
-      .map((id) => items.find((item) => item.id === id))
-      .filter((item): item is OrbitItem => !!item);
-
-    const activeGroupObj = groups.find((g) => g.id === activeGroup);
-    const groupTitle = activeGroupObj ? activeGroupObj.title : "自定义";
-    const newWsId = "ws_" + Math.random().toString(36).substr(2, 9);
-    
-    const newWs = {
-      id: newWsId,
-      name: `新工作区`,
-      description: `由选中的 ${selectedItems.length} 个资源生成的启动场景`,
-      icon: "Briefcase",
-      color: "#27d7c6",
-      enabled: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      launchCount: 0
-    };
-
-    const newSteps = selectedItems.map((item, idx) => ({
-      id: "step_" + Math.random().toString(36).substr(2, 9),
-      workspaceId: newWsId,
-      order: idx + 1,
-      type: item.kind,
-      itemId: item.id,
-      title: item.title,
-      target: item.target,
-      arguments: item.arguments || "",
-      workingDirectory: "",
-      failurePolicy: "continue",
-      enabled: true,
-      delayMs: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }));
-
-    let existingWorkspaces: any[] = [];
-    try {
-      const raw = localStorage.getItem("orbitstart.plugin.workspaces.storage.workspaces");
-      if (raw) existingWorkspaces = JSON.parse(raw);
-    } catch {}
-
-    let existingSteps: any[] = [];
-    try {
-      const raw = localStorage.getItem("orbitstart.plugin.workspaces.storage.steps");
-      if (raw) existingSteps = JSON.parse(raw);
-    } catch {}
-
-    const nextWs = [...existingWorkspaces, newWs];
-    const nextSteps = [...existingSteps, ...newSteps];
-
-    localStorage.setItem("orbitstart.plugin.workspaces.storage.workspaces", JSON.stringify(nextWs));
-    localStorage.setItem("orbitstart.plugin.workspaces.storage.steps", JSON.stringify(nextSteps));
-
-    if (pluginHost && pluginHost.commands && typeof pluginHost.commands.run === "function") {
-      pluginHost.commands.run("workspaces.reload").catch((err: any) => {
-        console.error("Failed to reload workspaces in plugin", err);
-      });
-    }
-
-    // Clean up batch state
-    exitBatchMode();
-
-    localStorage.setItem("orbitstart.workspaces.editing_id", newWsId);
-    setActiveView("workspaces");
-    setToast(`成功将选中的 ${selectedItems.length} 个资源创建为工作区`);
   };
 
   const visibleKindOptions = baseKindOptions.filter((option) => !option.pluginId || pluginEnabled(option.pluginId));
@@ -2663,44 +3501,32 @@ export function MainApp({ windowLabel }: MainAppProps) {
   });
 
   const filteredItems = useMemo(() => {
-    const matched = items
-      .filter(itemKindAllowed)
-      .filter((item) => {
-        if (activeGroup === "all") return true;
-        return itemHasGroup(item, activeGroup);
-      })
-      .filter((item) => matchesItem(item, query));
-
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim();
+    const matchesScope = (item: OrbitItem) => itemKindAllowed(item) &&
+      (activeGroup === "all" || itemHasGroup(item, activeGroup));
     if (!q) {
+      const matched = items.filter(matchesScope);
       const orderMap = new Map(localOrder.map((id, index) => [id, index]));
-      return matched.slice().sort((a, b) => {
-        const aIdx = orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-        const bIdx = orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-        return aIdx - bIdx;
-      });
+      return matched.sort((a, b) => (orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+        (orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER));
     }
-
-    return matched.slice().sort((a, b) => {
-      const scoreA = scoreItem(a, query);
-      const scoreB = scoreItem(b, query);
-      if (scoreA !== scoreB) {
-        return scoreB - scoreA;
-      }
-      // Tie breaker: database order (favorite, launchCount, etc.)
-      const aFav = a.favorite ? 1 : 0;
-      const bFav = b.favorite ? 1 : 0;
-      if (aFav !== bFav) return bFav - aFav;
-      const aLaunch = a.launchCount ?? 0;
-      const bLaunch = b.launchCount ?? 0;
-      if (aLaunch !== bLaunch) return bLaunch - aLaunch;
-      return a.title.localeCompare(b.title, "zh-Hans-CN");
-    });
-  }, [activeGroup, items, plugins, query, localOrder]);
+    // Pinyin, fuzzy matching and recency are evaluated just once per candidate.
+    const ranked: { item: OrbitItem; score: number }[] = [];
+    for (const item of items) {
+      if (!matchesScope(item)) continue;
+      const score = scoreItem(item, q);
+      if (score >= SCORE_THRESHOLD) ranked.push({ item, score });
+    }
+    ranked.sort((a, b) => b.score - a.score || Number(b.item.favorite) - Number(a.item.favorite) ||
+      (b.item.launchCount ?? 0) - (a.item.launchCount ?? 0) || a.item.title.localeCompare(b.item.title, "zh-Hans-CN"));
+    return ranked.map(result => result.item);
+  }, [activeGroup, items, plugins, deferredQuery, localOrder]);
 
   useEffect(() => {
+    setResourceOffset(0);
     setResourceRenderLimit(RESOURCE_RENDER_PAGE_SIZE);
-  }, [activeGroup, query, items.length]);
+    setSelectionAnchorId(null);
+  }, [activeGroup, deferredQuery]);
 
   useEffect(() => {
     if (!resourceFilterMotionReadyRef.current) {
@@ -2712,6 +3538,17 @@ export function MainApp({ windowLabel }: MainAppProps) {
     if (!panel || root.dataset.windowState === "hidden" || root.dataset.motion === "off") return;
 
     const computed = getComputedStyle(root);
+    if (root.dataset.theme === "orbit-system" && ["full", "standard"].includes(root.dataset.motion ?? "")) {
+      // Limit the reveal to the first few rows. Never transform a sortable target.
+      const rows = panel.querySelectorAll(".resource-list.display-simple[data-batch-mode=false] .simple-mode:nth-child(-n+6) .resource-copy");
+      const duration = parseFloat(computed.getPropertyValue("--motion-panel")) || 200;
+      const easing = computed.getPropertyValue("--ease-enter").trim() || "ease-out";
+      const animations = Array.from(rows).slice(0, 6).map((row, index) => row.animate(
+        [{ opacity: 0.5, translate: "0 4px" }, { opacity: 1, translate: "0 0" }],
+        { duration, delay: index * 18, easing, fill: "backwards" }
+      ));
+      if (animations.length) return () => animations.forEach(animation => animation.cancel());
+    }
     const duration = Number.parseFloat(computed.getPropertyValue("--motion-instant")) || 80;
     const easing = computed.getPropertyValue("--ease-standard").trim() || "ease-out";
     const animation = panel.animate(
@@ -2721,10 +3558,19 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return () => animation.cancel();
   }, [activeGroup]);
 
+  const resourceStart = pageStart(resourceOffset, RESOURCE_RENDER_PAGE_SIZE, filteredItems.length);
   const renderedItems = useMemo(
-    () => filteredItems.slice(0, resourceRenderLimit),
-    [filteredItems, resourceRenderLimit]
+    () => filteredItems.slice(resourceStart, resourceStart + resourceRenderLimit),
+    [filteredItems, resourceStart, resourceRenderLimit]
   );
+  const resourceEnd = resourceStart + renderedItems.length;
+  function goToResourcePage(offset: number) {
+    setResourceOffset(offset);
+    setResourceRenderLimit(RESOURCE_RENDER_PAGE_SIZE);
+    setSearchHighlightIndex(-1);
+    setSelectionAnchorId(null);
+    resourcePanelRef.current?.scrollIntoView({ block: "start" });
+  }
 
   const rootResourceItems = useMemo(
     () => renderedItems.filter((item) => !cleanSubTag(item.subTag)),
@@ -2737,7 +3583,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
     [collapsedSubTagPaths, rootResourceItems, subTagTree]
   );
 
-  const favoriteItems = filteredItems.filter((item) => item.favorite);
+  const favoriteCount = useMemo(() => filteredItems.reduce((sum, item) => sum + Number(item.favorite), 0), [filteredItems]);
+  const outsideFilter = useMemo(() => selection.size ? selection.size - filteredItems.reduce((n, item) => n + Number(selection.has(item.id)), 0) : 0, [filteredItems, selection]);
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const itemByTarget = useMemo(() => new Map(items.map((item) => [item.target, item])), [items]);
   const existingSubTags = useMemo(() => {
@@ -2765,6 +3612,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
   const densityFactor = densityValue / 100;
   const isSimple = (settings?.displayMode ?? "simple") === "simple";
+  const showRows = isSimple && catalogView === "list";
+  function chooseCatalogView(view: "cards" | "list") {
+    if (!isSimple) void changeDisplayMode("simple");
+    setCatalogView(view);
+    try { localStorage.setItem("orbitstart.catalog.layout", view); } catch { /* This session only. */ }
+  }
   const density = densityValue > 50 ? "compact" : "comfortable";
   const workbenchVisible = settings?.workbenchVisible ?? !hideWorkbench;
   const workbenchShowStatus = settings?.workbenchShowStatus ?? true;
@@ -2785,25 +3638,14 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
   }, [items.length, workbenchVisible]);
 
-  const isLocalGalaxyTheme = activeTheme?.id === "local-galaxy";
+  const galaxyActive = activeTheme?.id === "local-galaxy";
+  const { galaxy, level: galaxyLevel, selectLevel, failed: galaxyFailed } = useGalaxy(
+    galaxyActive && !(activeView === "desktop" && legacyDesktopEditorOpen) && !settings?.safeMode
+  );
+  const artwork = galaxyLevel === "full" ? galaxy : null;
   const themeLabel = activeTheme?.name ? activeTheme.name.toUpperCase() : "ORBITSTART";
-  const galaxyAssetVars = {
-    "--asset-divider-glow": `url("${localGalaxyAssets.effects.dividerGlow.src}")`,
-    "--asset-search-edge": `url("${localGalaxyAssets.effects.searchEdge.src}")`,
-    "--asset-active-tab-glow": `url("${localGalaxyAssets.effects.activeTabGlow.src}")`,
-    "--asset-cyan-glow": `url("${localGalaxyAssets.effects.cyanGlow.src}")`,
-    "--asset-gold-glow": `url("${localGalaxyAssets.effects.goldGlow.src}")`,
-    "--asset-radar": `url("${localGalaxyAssets.ornaments.radar.src}")`,
-    "--asset-compass-star": `url("${localGalaxyAssets.ornaments.compass.src}")`,
-    "--asset-log-texture": `url("${localGalaxyAssets.textures.logs.src}")`,
-    "--asset-settings-star-map": `url("${localGalaxyAssets.ornaments.settingsStarMap.src}")`,
-    "--asset-scan-orbit": `url("${localGalaxyAssets.ornaments.scanOrbit.src}")`,
-    "--asset-astrolabe": `url("${localGalaxyAssets.ornaments.astrolabe.src}")`,
-    "--asset-panel-corner": `url("${localGalaxyAssets.frames.corner.src}")`
-  } as CSSProperties;
-
   const appShellStyle = {
-    ...(isLocalGalaxyTheme ? galaxyAssetVars : {}),
+    ...artwork?.galaxyAssetVars,
     "--density-factor": densityFactor.toString(),
     "--resource-min-width": isSimple 
       ? `${140 - densityFactor * 30}px` 
@@ -2811,6 +3653,9 @@ export function MainApp({ windowLabel }: MainAppProps) {
   } as CSSProperties;
   const activeViewMeta: Record<ViewId, { title: string; subtitle: string }> = {
     dashboard: { title: "资源中心", subtitle: "统一管理本地应用、文件、网址与自动化入口" },
+    shelf: { title: "暂存架", subtitle: "暂存文件路径和随记，转成任务或加入工作区" },
+    tasks: { title: "任务清单", subtitle: "本地保存待办、安排截止日期，按需启动关联工作区" },
+    desktop: { title: "Orbit Desktop", subtitle: "多桌面文件工作空间、独立壁纸与常用栏设置" },
     trips: { title: "Tips", subtitle: "为资源记录快捷键、流程、参数和状态提示" },
     obsidian: { title: "Obsidian", subtitle: "只读索引本地 vault，聚合笔记和 Markdown 待办" },
     workspaces: { title: "工作区管理", subtitle: "分组管理启动项，一键按顺序加载办公/开发环境" },
@@ -2819,15 +3664,16 @@ export function MainApp({ windowLabel }: MainAppProps) {
   };
 
   function iconBaseFor(item: OrbitItem) {
+    if (!artwork) return "";
     return item.kind === "website" || item.kind === "script" || item.kind === "action_chain"
-      ? localGalaxyAssets.icons.shellViolet64.src
-      : localGalaxyAssets.icons.shellTeal64.src;
+      ? artwork.localGalaxyAssets.icons.shellViolet64.src
+      : artwork.localGalaxyAssets.icons.shellTeal64.src;
   }
 
   function resourceIconStyle(item: OrbitItem) {
     return {
       "--accent": item.accent,
-      "--asset-icon-base": isLocalGalaxyTheme ? `url("${iconBaseFor(item)}")` : "none"
+      "--asset-icon-base": artwork ? `url("${iconBaseFor(item)}")` : "none"
     } as CSSProperties;
   }
 
@@ -2862,7 +3708,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             ? {
                 ...candidate,
                 launchCount: candidate.launchCount + 1,
-                lastLaunchedAt: new Date().toISOString()
+                lastLaunchedAt: String(Math.floor(Date.now() / 1000))
               }
             : candidate
         )
@@ -2933,7 +3779,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
     setBusy(true);
     try {
       const created = await createItemsFromPaths(cleanPaths, destinationGroup);
-      setItems((previous) => upsertItemsById(previous, created));
+      const compact = created.map(compactCatalogItem);
+      setItems((previous) => upsertItemsById(previous, compact));
       markResourcesAsNew(created.map((item) => item.id));
       setActiveView("dashboard");
       if (destinationGroup) {
@@ -3029,7 +3876,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         if (!entry.eligible || !entry.replacementTarget) continue;
         const saved = await updateItem({ ...entry.item, target: entry.replacementTarget });
         updated.push(saved);
-        setItems((current) => upsertItemById(current, saved));
+        applyItemUpdate(saved);
       }
       setResourcePathRepairOpen(false);
       setToast(`已保存 ${updated.length} 项资源路径；已先创建备份：${backup.path}。未修改任何目标磁盘文件。`);
@@ -3078,15 +3925,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
     setBusy(true);
     try {
-      const promises = itemIds.map((id) => {
-        const item = itemById.get(id);
-        if (item) {
-          return updateItem({ ...item, subTag: cleanPath });
-        }
-        return Promise.resolve(null);
-      });
-      await Promise.all(promises);
-      await reload();
+      await changeSelection(itemIds, { type: "subTag", path: cleanPath });
       setToast(`成功创建子目录并移动了 ${itemIds.length} 个资源`);
       setDialog(null);
     } catch (error) {
@@ -3155,10 +3994,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       const targetItems = items.filter(
         (item) => item.subTag && (item.subTag === path || item.subTag.startsWith(path + "/"))
       );
-      const promises = targetItems.map((item) => {
-        return updateItem({ ...item, subTag: "" });
-      });
-      await Promise.all(promises);
+      if (targetItems.length) await changeSelection(targetItems.map(item => item.id), { type: "subTag", path: "" });
 
       // Delete subtag hotkeys if any are bound
       const hotkeyPromises: Promise<void>[] = [];
@@ -3184,17 +4020,15 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   async function toggleFavorite(item: OrbitItem) {
-    setBusy(true);
+    const previousItem = item;
+    const optimistic = { ...item, favorite: !item.favorite };
+    applyItemUpdate(optimistic);
     try {
-      const updated = await updateItem({
-        ...item,
-        favorite: !item.favorite
-      });
+      const updated = await updateItem(optimistic);
       applyItemUpdate(updated);
     } catch (error) {
-      setToast(`更新收藏失败：${String(error)}`);
-    } finally {
-      setBusy(false);
+      applyItemUpdate(previousItem);
+      setToast(`更新收藏失败：${String(error)}`, "error");
     }
   }
 
@@ -3281,25 +4115,31 @@ export function MainApp({ windowLabel }: MainAppProps) {
       return;
     }
 
-    const wasSelected = selectedIds.includes(id);
+    const wasSelected = selection.has(id);
     setSelectedIds((current) => (current.includes(id) ? current.filter((itemId) => itemId !== id) : [...current, id]));
     setSelectionAnchorId(wasSelected ? null : id);
   }
 
-  function enterBatchMode() {
+  function enterBatchMode(compose = false) {
+    setComposing(compose);
     setBatchMode(true);
     setSelectedIds([]);
     setSelectionAnchorId(null);
   }
 
   function exitBatchMode() {
+    setComposing(false);
     setBatchMode(false);
     setSelectedIds([]);
     setSelectionAnchorId(null);
   }
 
-  function selectAllCurrent() {
-    setSelectedIds(filteredItems.map((item) => item.id));
+  function addSelection(scope: OrbitItem[]) {
+    setSelectedIds(previous => {
+      const next = new Set(previous);
+      for (const item of scope) next.add(item.id);
+      return Array.from(next);
+    });
     setSelectionAnchorId(null);
   }
 
@@ -3308,113 +4148,64 @@ export function MainApp({ windowLabel }: MainAppProps) {
     setSelectionAnchorId(null);
   }
 
+  async function changeSelection(ids: string[], edit: CatalogEdit) {
+    const changes = await editCatalogSelection(ids, edit);
+    if (!changes.count) return 0;
+    const selected = new Set(ids);
+    setItems(previous => applyCatalogEdit(previous, selected, edit, changes));
+    if (edit.type === "delete") {
+      const omit = <T,>(entries: Record<string, T>) => {
+        const next = { ...entries };
+        for (const id of selected) delete next[id];
+        return next;
+      };
+      for (const id of selected) {
+        resourceDeletionInFlightRef.current.delete(id);
+        resourceDeletionAnimationCompletedRef.current.delete(id);
+        resourceDeletionBackendCompletedRef.current.delete(id);
+      }
+      setNewResourceIds(current => current.filter(id => !selected.has(id)));
+      setDeletingResourceIds(current => current.filter(id => !selected.has(id)));
+      setResourceLaunchStates(omit);
+      setTripCounts(omit);
+      setHotkeysBoundToItem(omit);
+    }
+    return changes.count;
+  }
+
   async function batchDeleteSelected() {
-    if (selectedIds.length === 0) return;
-    setDialog({ type: "batch-delete" });
-  }
-
-  async function confirmBatchDeleteSelected() {
-    if (selectedIds.length === 0) return;
-    const idsToDelete = [...selectedIds];
-    const deletedIds = new Set<string>();
-    setBusy(true);
-    setDialog(null);
-    try {
-      for (const id of idsToDelete) {
-        await deleteItem(id);
-        // Batch deletion bypasses per-card exit animation so large selections
-        // cannot start hundreds of simultaneous animations.
-        finalizeItemDeletion(id);
-        deletedIds.add(id);
-      }
-      exitBatchMode();
-      setToast("批量删除完成");
-    } catch (error) {
-      setSelectedIds((current) => current.filter((id) => !deletedIds.has(id)));
-      setToast(
-        deletedIds.size > 0
-          ? `批量删除部分完成（已删除 ${deletedIds.size} 项）：${String(error)}`
-          : `批量删除失败：${String(error)}`
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function batchMoveSelected() {
-    if (selectedIds.length === 0) return;
-    setDialog({ type: "batch-move", groupId: batchGroup });
-  }
-
-  async function confirmBatchMoveSelected(groupId: string) {
-    if (selectedIds.length === 0) return;
+    if (!selectedIds.length || busy) return;
     setBusy(true);
     try {
-      const selected = items.filter((item) => selectedIds.includes(item.id));
-      for (const item of selected) {
-        await updateItem({ ...item, group: normalizeGroupValue(mergeGroupValues(item.group, groupId), groupId) });
-      }
-      setBatchGroup(groupId);
+      const impact = await catalogRemovalImpact(selectedIds);
+      setDialog({ type: "batch-delete", ids: selectedIds, impact, outside: outsideFilter });
+    } catch (error) { setToast("无法检查删除范围，" + String(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function applyBatch(edit: CatalogEdit, description: string, ids = selectedIds) {
+    if (!ids.length || busy) return;
+    setBusy(true);
+    try {
+      const count = await changeSelection(ids, edit);
+      if (edit.type === "addTag") setBatchGroup(edit.tag);
       exitBatchMode();
       setDialog(null);
-      await reload();
-      const group = groups.find((candidate) => candidate.id === groupId);
-      setToast(`已添加标签：${group?.title ?? groupId}`);
+      setToast(count ? description + "，已更新 " + count + " 个资源" : "所选资源无需更改");
     } catch (error) {
-      setToast(`批量移动失败：${String(error)}`);
-    } finally {
-      setBusy(false);
-    }
+      if (edit.type === "delete") setDialog(null);
+      setToast("批量操作失败，" + String(error));
+    } finally { setBusy(false); }
   }
 
-  async function batchRemoveTagSelected() {
-    if (selectedIds.length === 0) return;
-    const selected = items.filter((item) => selectedIds.includes(item.id));
-    const selectedItemGroups = Array.from(new Set(selected.flatMap((item) => splitGroupIds(item.group)))).filter(Boolean);
-    const initialTagId = selectedItemGroups[0] ?? "";
-    setDialog({ type: "batch-remove-tag", tagId: initialTagId });
+  function batchMoveSelected() {
+    if (selectedIds.length) setDialog({ type: "batch-move", groupId: batchGroup });
   }
 
-  async function confirmBatchRemoveTag(tagId: string) {
-    if (selectedIds.length === 0) return;
-    setBusy(true);
-    try {
-      const selected = items.filter((item) => selectedIds.includes(item.id));
-      for (const item of selected) {
-        const currentGroups = splitGroupIds(item.group);
-        if (currentGroups.includes(tagId)) {
-          const updatedGroups = currentGroups.filter((id) => id !== tagId);
-          await updateItem({ ...item, group: joinGroupIds(updatedGroups) });
-        }
-      }
-      exitBatchMode();
-      setDialog(null);
-      await reload();
-      const group = groups.find((candidate) => candidate.id === tagId);
-      setToast(`已批量移除标签：${group?.title ?? tagId}`);
-    } catch (error) {
-      setToast(`批量移除标签失败：${String(error)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirmBatchMoveToSubTag(subTag: string) {
-    if (selectedIds.length === 0) return;
-    setBusy(true);
-    try {
-      const selected = items.filter((item) => selectedIds.includes(item.id));
-      for (const item of selected) {
-        await updateItem({ ...item, subTag });
-      }
-      exitBatchMode();
-      await reload();
-      setToast(subTag === "" ? "已将选中资源移回主目录" : `已将选中资源成功批量移动至子目录：${subTag}`);
-    } catch (error) {
-      setToast(`批量移动至子目录失败：${String(error)}`);
-    } finally {
-      setBusy(false);
-    }
+  function batchRemoveTagSelected() {
+    if (!selectedIds.length) return;
+    const tagId = selectedIds.map(id => itemById.get(id)?.group).find(Boolean)?.split(",")[0]?.trim() ?? "";
+    setDialog({ type: "batch-remove-tag", tagId });
   }
 
   function toggleSubTagCollapsed(path: string) {
@@ -3424,39 +4215,95 @@ export function MainApp({ windowLabel }: MainAppProps) {
     );
   }
 
+  const latestResourceRowHandlersRef = useRef({
+    toggleSelected,
+    openItem,
+    openTrips: (selectedItem: OrbitItem) => {
+      setTripPanelItem(selectedItem);
+      setTripPanelHighlightId(null);
+    },
+    toggleFavorite,
+    toggleOrbitDock: toggleResourceOrbitDock,
+    editItem: (selectedItem: OrbitItem) => setEditor({ mode: "edit", item: selectedItem, input: inputFromItem(selectedItem) }),
+    removeItem,
+    completeNewResourceAnimation,
+    completeItemDeletionAnimation,
+    resourceIconStyle,
+    lastLaunchedText
+  });
+  latestResourceRowHandlersRef.current = {
+    toggleSelected,
+    openItem,
+    openTrips: (selectedItem: OrbitItem) => {
+      setTripPanelItem(selectedItem);
+      setTripPanelHighlightId(null);
+    },
+    toggleFavorite,
+    toggleOrbitDock: toggleResourceOrbitDock,
+    editItem: (selectedItem: OrbitItem) => setEditor({ mode: "edit", item: selectedItem, input: inputFromItem(selectedItem) }),
+    removeItem,
+    completeNewResourceAnimation,
+    completeItemDeletionAnimation,
+    resourceIconStyle,
+    lastLaunchedText
+  };
+
+  const stableResourceRowHandlers = useMemo(
+    () => ({
+      onToggleSelected: (id: string, shiftKey?: boolean) => latestResourceRowHandlersRef.current.toggleSelected(id, shiftKey),
+      onOpenItem: (item: OrbitItem) => latestResourceRowHandlersRef.current.openItem(item),
+      onOpenTrips: (selectedItem: OrbitItem) => latestResourceRowHandlersRef.current.openTrips(selectedItem),
+      onToggleOrbitDock: (item: OrbitItem) => latestResourceRowHandlersRef.current.toggleOrbitDock(item),
+      onToggleFavorite: (item: OrbitItem) => latestResourceRowHandlersRef.current.toggleFavorite(item),
+      onEdit: (selectedItem: OrbitItem) => latestResourceRowHandlersRef.current.editItem(selectedItem),
+      onDelete: (item: OrbitItem) => latestResourceRowHandlersRef.current.removeItem(item),
+      onNewAnimationComplete: (id: string) => latestResourceRowHandlersRef.current.completeNewResourceAnimation(id),
+      onDeleteAnimationComplete: (id: string) => latestResourceRowHandlersRef.current.completeItemDeletionAnimation(id),
+      resourceIconStyle: (item: OrbitItem) => latestResourceRowHandlersRef.current.resourceIconStyle(item),
+      formatLastLaunched: (item: OrbitItem) => latestResourceRowHandlersRef.current.lastLaunchedText(item)
+    }),
+    []
+  );
+
   function renderResourceCards(cardItems: OrbitItem[]) {
+    const highlightedItemId =
+      searchHighlightIndex >= 0 && searchHighlightIndex < renderedItems.length
+        ? renderedItems[searchHighlightIndex]?.id
+        : null;
     return (
       <SortableContext items={cardItems.map((item) => item.id)} strategy={rectSortingStrategy}>
         {cardItems.map((item) => (
           <SortableResourceRow
             key={item.id}
             item={item}
-            selectedIds={selectedIds}
+            selectedIds={selection}
             batchMode={batchMode}
             busy={busy}
-            onToggleSelected={toggleSelected}
-            onOpenItem={openItem}
+            onToggleSelected={stableResourceRowHandlers.onToggleSelected}
+            onOpenItem={stableResourceRowHandlers.onOpenItem}
             groups={groups}
             tripCounts={tripCounts}
             showTripsAction={tripsFeatureEnabled}
-            onOpenTrips={(selectedItem) => {
-              setTripPanelItem(selectedItem);
-              setTripPanelHighlightId(null);
-            }}
-            onToggleFavorite={toggleFavorite}
-            onEdit={(selectedItem) => setEditor({ mode: "edit", item: selectedItem, input: inputFromItem(selectedItem) })}
-            onDelete={removeItem}
-            onNewAnimationComplete={completeNewResourceAnimation}
-            onDeleteAnimationComplete={completeItemDeletionAnimation}
-            resourceIconStyle={resourceIconStyle}
+            onOpenTrips={stableResourceRowHandlers.onOpenTrips}
+            inOrbitDock={dockResourceIds.has(item.id)}
+            onToggleOrbitDock={isTauriRuntime() ? stableResourceRowHandlers.onToggleOrbitDock : undefined}
+            onToggleFavorite={stableResourceRowHandlers.onToggleFavorite}
+            onEdit={stableResourceRowHandlers.onEdit}
+            onDelete={stableResourceRowHandlers.onDelete}
+            onNewAnimationComplete={stableResourceRowHandlers.onNewAnimationComplete}
+            onDeleteAnimationComplete={stableResourceRowHandlers.onDeleteAnimationComplete}
+            resourceIconStyle={stableResourceRowHandlers.resourceIconStyle}
             renderIcon={Icon}
-            formatLastLaunched={lastLaunchedText}
+            formatLastLaunched={stableResourceRowHandlers.formatLastLaunched}
             hotkey={hotkeyBinderEnabled ? hotkeysBoundToItem[item.id] : undefined}
             isSimple={isSimple}
+            simpleKindLabel={showRows ? kindLabels.get(item.kind) : undefined}
             densityFactor={densityFactor}
             launchState={resourceLaunchStates[item.id] ?? "idle"}
             isNew={newResourceIds.includes(item.id)}
             isDeleting={deletingResourceIds.includes(item.id)}
+            galaxyStar={artwork?.localGalaxyAssets.icons.favoriteStar20.src}
+            isKeyboardHighlighted={highlightedItemId === item.id}
           />
         ))}
       </SortableContext>
@@ -3677,9 +4524,14 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   async function runExport() {
+    if (!backupOpen) {
+      setBackupOpen(true);
+      return;
+    }
     setBusy(true);
     try {
-      const result = await exportCatalogJson();
+      const result = await exportCatalogJson(backupOpen && includeWorkspaces);
+      setBackupPreview("");
       setBackupJson(result.json);
       setBackupPath(result.path);
       setBackupOpen(true);
@@ -3698,12 +4550,27 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
     setBusy(true);
     try {
+      if (!backupPreview) {
+        const { inspectBackup } = await import("./components/Workspaces/backup");
+        const { items, tasks, data, duplicates, scripts } = await inspectBackup(backupJson);
+        const counts = `资源 ${items} 项，任务 ${tasks} 条`;
+        setBackupPreview(counts + (data
+          ? `，工作区 ${data.workspaces.length} 个（跳过已有 ${duplicates} 个），步骤 ${data.steps.length} 个，涉及脚本或动作链 ${scripts} 个。新增工作区及识别到的脚本、动作链步骤均停用，快捷键需重新设置。`
+          : "。不含工作区定义。"));
+        return;
+      }
       const result = await importCatalogJson(backupJson);
+      refreshTasks();
       setBackupOpen(false);
       const snapshot = await reload();
-      const tripCopy = result.tripsImported > 0 ? `，恢复 ${result.tripsImported} 条记录` : "";
+      const tripCopy = (result.tripsImported > 0 ? `，恢复 ${result.tripsImported} 条记录` : "") +
+        (result.tasksImported ? `，新增 ${result.tasksImported} 条任务` : "");
+      const workspaceCopy = result.workspacesImported != null
+        ? `，新增 ${result.workspacesImported} 个已停用工作区，跳过 ${result.workspacesSkipped} 个` +
+          (result.missing ? `，${result.missing} 个步骤缺少资源` : "")
+        : "";
       const skippedCopy = result.skipped > 0 ? `，跳过 ${result.skipped} 个重复项` : "";
-      setToast(`导入完成：新增 ${result.inserted} 个、恢复 ${result.updated} 个资源${tripCopy}${skippedCopy}，当前 ${snapshot.items.length} 个资源`);
+      setToast(`导入完成：新增 ${result.inserted} 个、恢复 ${result.updated} 个资源${tripCopy}${workspaceCopy}${skippedCopy}，当前 ${snapshot.itemCount ?? snapshot.items.length} 个资源`);
     } catch (error) {
       setToast(`导入失败：${String(error)}`);
     } finally {
@@ -3753,7 +4620,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     try {
       const nextSettings = await setActiveTheme(themeId);
       setSettings(nextSettings);
-      setToast(`已应用主题：${themeId}`);
+      setToast(`已应用主题：${themes.find(t => t.id === themeId)?.name ?? themeId}`);
     } catch (error) {
       setToast(`主题切换失败：${String(error)}`);
     } finally {
@@ -3793,28 +4660,16 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
   }
 
-  const debouncedSetDensity = useMemo(() => {
-    let timer: any = null;
-    return (value: string) => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(async () => {
-        try {
-          const nextSettings = await setDensity(value);
-          setSettings((prev) => prev ? { ...nextSettings, density: prev.density } : nextSettings);
-        } catch (error) {
-          console.error("Failed to persist density:", error);
-        }
-      }, 150);
-    };
+  const commitDensityValue = useCallback((val: string) => {
+    setSettings((prev) => (prev ? { ...prev, density: val } : prev));
+    void setDensity(val)
+      .then((nextSettings) => {
+        setSettings((prev) => (prev ? { ...nextSettings, density: prev.density } : nextSettings));
+      })
+      .catch((error) => {
+        console.error("Failed to persist density:", error);
+      });
   }, []);
-
-  const handleDensityChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const val = event.target.value;
-    if (settings) {
-      setSettings({ ...settings, density: val });
-    }
-    debouncedSetDensity(val);
-  };
 
   async function changeDisplayMode(mode: "simple" | "detailed") {
     setBusy(true);
@@ -3944,7 +4799,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
     try {
       await resetSoftware();
       localStorage.clear();
-      setToast("已成功恢复初始化，软件即将重启或重新加载");
+      try {
+        await (await import("./features/desktop/layout")).clearDesktopFiles();
+        setToast("已成功恢复初始化，软件即将重启或重新加载");
+      } catch {
+        setToast("已重置软件，部分本地壁纸或歌词未能清理", "error");
+      }
       setTimeout(() => {
         window.location.reload();
       }, 1500);
@@ -4009,7 +4869,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     title: string;
     subtitle: string;
     icon: string;
-    typeLabel: "应用" | "网站" | "分组" | "页面";
+    typeLabel: "应用" | "网站" | "分组" | "页面" | "任务" | "工作区";
     groupLabel?: string;
     _score: number;
     lastLaunchedAt?: string;
@@ -4037,15 +4897,83 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return 0;
   }
 
+  function workspaceMatches(text: string) {
+    if (!workspacesFeatureEnabled || !text.trim()) return [];
+    return dashboardWorkspaces.map(ws => ({ ws, score: scoreGeneric(ws.name, "", text) }))
+      .filter(hit => hit.score > 0).sort((a,b) => b.score - a.score).slice(0, 4).map(hit => hit.ws);
+  }
+  const dashboardMatches = useMemo(() => activeView === "dashboard" ? workspaceMatches(query) : [],
+    [activeView, query, dashboardWorkspaces, workspacesFeatureEnabled]);
+
+  const taskHits = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (activeView !== "dashboard" || batchMode || !needle || !localTasks) return [];
+    return localTasks.filter(t=>!t.completed && t.title.toLowerCase().includes(needle))
+      .sort((a,b)=>Number(b.title.trim().toLowerCase()===needle)-Number(a.title.trim().toLowerCase()===needle))
+      .slice(0,4);
+  },[activeView,query,batchMode,localTasks]);
+  function visitTask(task: LocalTask) {
+    setQuery("");
+    const ws = workspacesFeatureEnabled && dashboardWorkspaces.find(w=>w.id===task.workspaceId);
+    openTasks(ws ? ws.id : "",task.title,task.id);
+  }
+  const exactTasks = taskHits.filter(t=>t.title.trim().toLowerCase()===query.trim().toLowerCase());
+  const exactWorkspaces = dashboardMatches.filter(ws => ws.name.trim().toLowerCase() === query.trim().toLowerCase());
+  const defaultWorkspace = !batchMode && searchHighlightIndex < 0
+    ? exactWorkspaces.length === 1 ? exactWorkspaces[0] :
+      !renderedItems.length && dashboardMatches.length === 1 && !taskHits.length ? dashboardMatches[0] : undefined
+    : undefined;
+  const defaultTask = searchHighlightIndex < 0 && !exactWorkspaces.length && !batchMode
+    ? exactTasks.length === 1 ? exactTasks[0] :
+      !renderedItems.length && !dashboardMatches.length && taskHits.length===1 ? taskHits[0] : undefined
+    : undefined;
+
+  function taskResults(text: string): SearchResult[] {
+    const q = text.trim();
+    if (!q) return [];
+    const results: SearchResult[] = workspaceMatches(q).map(ws => ({
+      id: "workspace:" + ws.id, title: ws.name, subtitle: "工作区 · 查看关联任务与下一步",
+      icon: "Briefcase", source: "workspaces", actionLabel: "进入工作区", run: () => openTasks(ws.id)
+    }));
+    if (scoreGeneric("Orbit Desktop 我的桌面", "orbit desktop 布局 壁纸 多桌面 常用栏 dock", q)) {
+      results.push({ id: "page:desktop", title: "Orbit Desktop", subtitle: "配置多桌面、独立壁纸与常用栏并启动", source: "pages",
+        icon: "AppWindow", actionLabel: "打开", run: () => setActiveView("desktop") });
+    }
+    if (scoreGeneric("暂存架", "文件 随记 shelf", q)) {
+      results.push({ id: "page:shelf", title: "暂存架", subtitle: "保存文件路径和随记", source: "pages",
+        icon: "FolderOpen", actionLabel: "打开", run: () => openShelf() });
+    }
+    if (scoreGeneric("任务清单", "待办 todo tasks", q)) {
+      results.push({ id: "page:tasks", title: "任务清单", subtitle: "查看和添加本地待办", source: "tasks",
+        icon: "CheckCircle2", actionLabel: "打开", run: () => openTasks() });
+    }
+    if (!isLite && scoreGeneric("工作区管理", "workspaces", q)) {
+      results.push({ id: "page:workspaces", title: "工作区管理", subtitle: workspacesFeatureEnabled ? "编辑启动步骤和窗口布局" : "查看工作区插件状态", source: "pages",
+        icon: "Briefcase", actionLabel: "打开", run: () => setActiveView("workspaces") });
+    }
+    for (const task of localTasks ?? []) {
+      if (!scoreGeneric(task.title, "", q)) continue;
+      const ws = workspacesFeatureEnabled && dashboardWorkspaces.find(w => w.id === task.workspaceId);
+      results.push({
+        id: "task:" + task.id, title: task.title, subtitle: (task.completed ? "已完成" : "待办") + (ws ? " · " + ws.name : ""),
+        icon: "CheckCircle2", source: "tasks", actionLabel: "查看任务", run: () => openTasks(ws ? ws.id : "", task.title, task.id)
+      });
+      if (results.length >= 6) break;
+    }
+    return results;
+  }
+
   const commandBarResults = useMemo(() => {
-    const q = commandBarQuery.trim().toLowerCase();
+    if (!commandBarOpen) return [];
+    const q = deferredCommandBarQuery.trim().toLowerCase();
+    const groupById = new Map(groups.map((g) => [g.id, g]));
 
     // 1. Apps & Websites
     const appAndWebsites: CommandBarItem[] = items
       .filter((item) => item.kind === "app" || item.kind === "website")
       .map((item) => {
-        const groupObj = groups.find((g) => g.id === item.group);
-        const score = q ? scoreItem(item, commandBarQuery) : 0;
+        const groupObj = groupById.get(item.group);
+        const score = q ? scoreItem(item, deferredCommandBarQuery) : 0;
         return {
           id: `item:${item.id}`,
           title: item.title,
@@ -4064,7 +4992,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
     // 2. Groups
     const groupItems: CommandBarItem[] = groups.map((g) => {
-      const score = q ? scoreGeneric(g.title, "", commandBarQuery) : 0;
+      const score = q ? scoreGeneric(g.title, "", deferredCommandBarQuery) : 0;
       return {
         id: `group:${g.id}`,
         title: g.title,
@@ -4091,7 +5019,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     ];
 
     const pageItems: CommandBarItem[] = internalPageCandidates.map((page) => {
-      const score = q ? scoreGeneric(page.title, page.subtitle, commandBarQuery) : 0;
+      const score = q ? scoreGeneric(page.title, page.subtitle, deferredCommandBarQuery) : 0;
       return {
         id: `page:${page.id}`,
         title: page.title,
@@ -4118,7 +5046,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
     let merged: CommandBarItem[] = [];
     if (q) {
-      const allCandidates = [...appAndWebsites, ...groupItems, ...pageItems];
+      const taskItems = taskResults(q).map((item): CommandBarItem => ({
+        ...item, typeLabel: item.id.startsWith("page:") ? "页面" : item.source === "workspaces" ? "工作区" : "任务",
+        _score: scoreGeneric(item.title, item.subtitle, q) || 10
+      }));
+      const allCandidates = [...appAndWebsites, ...groupItems, ...pageItems, ...taskItems];
       merged = allCandidates
         .filter((c) => c._score > 0)
         .sort((a, b) => b._score - a._score);
@@ -4143,9 +5075,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
       ];
     }
 
-    setCommandBarSelectedIndex((prev) => Math.min(prev, Math.max(0, merged.length - 1)));
     return merged.slice(0, 16);
-  }, [items, groups, commandBarQuery, obsidianFeatureEnabled]);
+  }, [commandBarOpen, items, groups, deferredCommandBarQuery, obsidianFeatureEnabled, localTasks, workspacesFeatureEnabled, dashboardWorkspaces]);
+
+  useEffect(() => {
+    setCommandBarSelectedIndex((prev) => Math.min(prev, Math.max(0, commandBarResults.length - 1)));
+  }, [commandBarResults.length]);
 
   const handleCommandBarKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     const total = commandBarResults.length;
@@ -4191,10 +5126,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }, [commandBarOpen]);
 
   const paletteCommands = useMemo(() => {
+    if (!paletteOpen) return [];
     const raw = buildSortedResults({
       items,
       commands,
-      paletteQuery,
+      paletteQuery: deferredPaletteQuery,
       itemFilter: itemKindAllowed,
       toItemResult: (item) => ({
         id: `item:${item.id}`,
@@ -4216,7 +5152,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         run: () => handleCommand(command)
       }),
       extraPluginResults: [
-        ...pluginHost.commands.list().map((command) => ({
+        ...pluginHost.commands.list().filter(command => !command.id.startsWith("workspaces.retry-")).map((command) => ({
           id: command.id,
           title: command.title,
           subtitle: command.subtitle,
@@ -4229,23 +5165,33 @@ export function MainApp({ windowLabel }: MainAppProps) {
       ]
     });
 
-    // Auto-reset selection when results change, keep in bounds
-    setPaletteSelectedIndex((prev) => Math.min(prev, Math.max(0, raw.length - 1)));
-    return raw;
-  }, [commands, items, paletteQuery, pluginHost, pluginHostRevision, pluginResults, plugins]);
+    const matches = taskResults(deferredPaletteQuery);
+    return matches.length ? [...matches, ...raw].slice(0, 16) : raw;
+  }, [paletteOpen, commands, items, deferredPaletteQuery, pluginHost, pluginHostRevision, pluginResults, plugins, localTasks, workspacesFeatureEnabled, dashboardWorkspaces]);
+
+  useEffect(() => {
+    setPaletteSelectedIndex((prev) => Math.min(prev, Math.max(0, paletteCommands.length - 1)));
+  }, [paletteCommands.length]);
 
   /** Keyboard navigation handler for command palette. */
   const handlePaletteKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setPaletteOpen(false);
+      return;
+    }
     const total = paletteCommands.length;
     if (total === 0) return;
 
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
+        palettePointerActiveRef.current = false;
         setPaletteSelectedIndex((prev) => (prev + 1) % total);
         break;
       case "ArrowUp":
         event.preventDefault();
+        palettePointerActiveRef.current = false;
         setPaletteSelectedIndex((prev) => (prev - 1 + total) % total);
         break;
       case "Enter":
@@ -4253,18 +5199,17 @@ export function MainApp({ windowLabel }: MainAppProps) {
         const selected = paletteCommands[paletteSelectedIndex];
         if (selected) { selected.run(); setPaletteOpen(false); }
         break;
-      case "Escape":
-        event.preventDefault();
-        setPaletteOpen(false);
-        break;
     }
   };
 
   const navItems: Array<{ id: ViewId; title: string; icon: JSX.Element }> = [
     { id: "dashboard", title: "工作台", icon: <LayoutDashboard size={21} /> },
+    ...(!isLite ? [{ id: "workspaces" as const, title: "工作区", icon: <Briefcase size={21} /> }] : []),
+    { id: "tasks", title: "任务清单", icon: <ListChecks size={21} /> },
+    { id: "shelf", title: "暂存架", icon: <Inbox size={21} /> },
+    { id: "desktop", title: "Orbit Desktop", icon: <Monitor size={21} /> },
     ...(tripsFeatureEnabled ? [{ id: "trips" as const, title: "Tips", icon: <Lightbulb size={21} /> }] : []),
     ...(obsidianFeatureEnabled ? [{ id: "obsidian" as const, title: "Obsidian", icon: <NotebookText size={21} /> }] : []),
-    ...(workspacesFeatureEnabled ? [{ id: "workspaces" as const, title: "工作区", icon: <Briefcase size={21} /> }] : []),
     { id: "logs", title: "日志", icon: <Database size={21} /> }
   ];
 
@@ -4301,7 +5246,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   };
 
   function handleAppContextMenu(event: ReactMouseEvent<HTMLElement>) {
-    if (activeId) {
+    if (activeId || (event.target instanceof Element && event.target.closest(".window-titlebar"))) {
       event.preventDefault();
       return;
     }
@@ -4319,13 +5264,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
         : fallbackPoint.y;
     const nextMenu = contextMenuFromEvent({ clientX, clientY, target: nativeEvent.target });
     contextEditTargetRef.current = nextMenu.kind === "edit" ? editableElementFrom(event.nativeEvent.target) : null;
+    contextMenuOpenIdRef.current += 1;
     setContextMenu(nextMenu);
   }
 
-  async function runResourceContextAction(action: "launch" | "reveal" | "copy" | "edit" | "favorite" | "delete", item: OrbitItem) {
+  async function runResourceContextAction(action: "launch" | "dock" | "reveal" | "copy" | "edit" | "favorite" | "delete", item: OrbitItem) {
     setContextMenu(null);
     if (action === "launch") {
       await openItem(item);
+      return;
+    }
+    if (action === "dock") {
+      toggleResourceOrbitDock(item);
       return;
     }
     if (action === "reveal") {
@@ -4387,7 +5337,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
   }
 
   function todayKey() {
-    return new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
   }
 
   async function addObsidianVaultFromPicker() {
@@ -4459,14 +5410,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
 
   async function handleTodoToggle(event: React.MouseEvent, task: ObsidianTask) {
     event.stopPropagation();
+    if (todoSaving) return;
+    setTodoSaving(true);
     try {
-      const updated = await toggleObsidianTaskCompletion(task.id);
+      const updated = await toggleObsidianTaskCompletion(task);
       // Update local state to reflect the change immediately
       setTodoPanelTasks((prev) =>
-        prev.map((t) => (t.id === updated.id ? updated : t))
+        prev.map(t => t.id === updated.id ? updated : t.noteId === updated.noteId ? { ...t, modifiedAt: updated.modifiedAt } : t)
       );
     } catch (error) {
       setToast(`同步待办状态失败：${String(error)}`);
+    } finally {
+      setTodoSaving(false);
     }
   }
 
@@ -4618,7 +5573,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         return (
           <SortableActionButton key="export_backup" id="export_backup" onClick={runExport} disabled={busy}>
             <Download size={17} />
-            <span>导出数据备份</span>
+            <span>备份与恢复</span>
           </SortableActionButton>
         );
       case "open_command_panel":
@@ -4636,7 +5591,18 @@ export function MainApp({ windowLabel }: MainAppProps) {
   const renderDashboard = () => (
     <section className="page-layout dashboard-page">
       <section className="group-tabs-row" aria-label="资源分组">
-        <div className="group-tabs group-tabs-main">
+        <div
+          ref={groupTabsScrollRef}
+          className="group-tabs group-tabs-main"
+          onWheel={(event) => {
+            const el = event.currentTarget;
+            if (el.scrollWidth <= el.clientWidth) return;
+            if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+              event.preventDefault();
+              el.scrollLeft += event.deltaY;
+            }
+          }}
+        >
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -4660,11 +5626,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
               ))}
             </SortableContext>
           </DndContext>
-          <button className="add-group-tab" onClick={addCustomGroup} disabled={busy}>
-            <PlusCircle size={16} />
-            <span>新分组</span>
-          </button>
         </div>
+        <button type="button" className="add-group-tab add-group-tab-pinned" onClick={addCustomGroup} disabled={busy}>
+          <PlusCircle size={16} />
+          <span>新分组</span>
+        </button>
         <MotionTooltipButton
           type="button"
           className={`workbench-toggle-btn group-tabs-toggle ${workbenchVisible ? "active" : ""}`}
@@ -4676,14 +5642,34 @@ export function MainApp({ windowLabel }: MainAppProps) {
       </section>
 
       <section className={`dashboard-grid ${workbenchLayoutVisible ? "" : "workbench-collapsed"}`}>
-        <section ref={resourcePanelRef} className="surface-panel resource-panel">
+        <section ref={resourcePanelRef} className="surface-panel resource-panel" data-view={isSimple ? catalogView : "detailed"}>
+          {!batchMode && dashboardMatches.length > 0 && <div className="workspace-search-hits" aria-label="匹配的工作区">
+            {dashboardMatches.map(ws => <button key={ws.id} className="secondary-action compact-action"
+              type="button" onClick={() => { setQuery(""); openTasks(ws.id); }}>
+              <Briefcase size={15}/><strong>{ws.name}</strong>进入工作区{defaultWorkspace?.id === ws.id && <kbd className="hit-key">Enter ↵</kbd>}
+            </button>)}
+          </div>}
+          {!!taskHits.length && <div className="workspace-search-hits task-hits" aria-label="匹配的待办">
+            {taskHits.map(task=><button type="button" key={task.id} className="secondary-action compact-action"
+              title={task.title} onClick={()=>visitTask(task)}>
+              <ListChecks size={15}/><strong>{task.title}</strong>
+              <span>{dashboardWorkspaces.find(w=>w.id===task.workspaceId)?.name ?? "待办"}</span>
+              {defaultTask?.id===task.id && <kbd className="hit-key">Enter ↵</kbd>}
+            </button>)}
+          </div>}
           <div className="section-head">
             <div>
               <p className="eyebrow">Resources</p>
-              <h2>{filteredItems.length} 个资源</h2>
+              <h2>{pickingWorkspace ? "选择一起打开的资源" : snapshotLoading && items.length === 0 ? "正在加载资源..." : `${filteredItems.length} 个资源`}</h2>
             </div>
             <div className="section-actions">
-              <span>{favoriteItems.length} 个星标 · {items.length} 个总条目</span>
+              <span className="catalog-count">{favoriteCount} 个星标 · {items.length} 个总条目</span>
+              <div className="catalog-switch" role="group" aria-label="资源显示方式">
+                <button type="button" title="卡片视图" aria-label="卡片视图" aria-pressed={isSimple && !showRows}
+                  disabled={busy} onClick={() => chooseCatalogView("cards")}><GridView size={16}/></button>
+                <button type="button" title="列表视图" aria-label="列表视图" aria-pressed={showRows}
+                  disabled={busy} onClick={() => chooseCatalogView("list")}><RowView size={17}/></button>
+              </div>
               <button
                 type="button"
                 className="secondary-action compact-action"
@@ -4691,20 +5677,69 @@ export function MainApp({ windowLabel }: MainAppProps) {
               >
                 添加子目录
               </button>
-              <button type="button" className="secondary-action compact-action" onClick={() => (batchMode ? exitBatchMode() : enterBatchMode())}>
-                {batchMode ? "退出批量" : "批量管理"}
+              <button type="button" className="secondary-action compact-action" disabled={busy} onClick={() => (batchMode ? exitBatchMode() : enterBatchMode())}>
+                {pickingWorkspace ? "取消创建" : batchMode ? "退出批量" : "批量管理"}
               </button>
             </div>
           </div>
 
-          <MotionCollapse open={batchMode} className="batch-toolbar">
-              <strong>已选 {selectedIds.length} 个</strong>
+          <PageNav label="资源库" start={resourceStart} end={resourceEnd} total={filteredItems.length}
+            size={RESOURCE_RENDER_PAGE_SIZE} change={goToResourcePage}/>
+          <MotionCollapse open={batchMode} className="batch-toolbar-collapse">
+            {pickingWorkspace ? <div className="workspace-pick">
+              <div>
+                <strong>已选 {selectedIds.length} 个{outsideFilter > 0 && " · 筛选外 " + outsideFilter + " 个"}</strong>
+                <span>{selectedIds.length ? "按选择顺序启动，点击名称可移除" : "点选应用、文件或网址，可跨分组和分页选择"}</span>
+                <button className="primary-action compact-action" type="button" disabled={busy || !selectedIds.length}
+                  onClick={() => setDialog({type:"batch-workspace",ids:selectedIds,creating:true})}>下一步 · 命名 <Forward size={15}/></button>
+              </div>
+              {selectedIds.length > 0 && <div className="picked-resources">
+                {selectedIds.slice(0,8).map((id,i) => <button key={id} disabled={busy} type="button"
+                  title={"移除 " + itemById.get(id)?.title} onClick={() => toggleSelected(id)}>
+                  <b>{i+1}</b><span>{itemById.get(id)?.title}</span><X size={12}/>
+                </button>)}
+                {selectedIds.length>8 && <span>另有 {selectedIds.length-8} 个</span>}
+                <button disabled={busy} onClick={clearSelectedItems}>清空</button>
+              </div>}
+            </div> : <div className="batch-toolbar">
+              <strong>已选 {selectedIds.length} 个{outsideFilter > 0 && " · 筛选外 " + outsideFilter + " 个"}</strong>
               <span className="batch-selection-hint">Shift + 点击可连续选择</span>
-              <button type="button" onClick={selectAllCurrent}>全选当前</button>
-              <button type="button" onClick={clearSelectedItems}>清空</button>
+              {filteredItems.length > renderedItems.length && <button type="button" disabled={busy || query !== deferredQuery}
+                onClick={() => addSelection(renderedItems)}>加选已加载（{resourceStart + 1}–{resourceEnd}）</button>}
+              <button type="button" disabled={busy || query !== deferredQuery || !filteredItems.length}
+                title="选中全部筛选结果，包括未加载页和折叠目录，保留筛选外已选项"
+                onClick={() => addSelection(filteredItems)}>加选全部结果（{filteredItems.length}）</button>
+              <button type="button" disabled={busy || query !== deferredQuery || !filteredItems.length} onClick={() => {
+                const next = new Set(selection);
+                for (const { id } of filteredItems) {
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                }
+                setSelectedIds([...next]);
+                setSelectionAnchorId(null);
+              }}>反选结果</button>
+              <button type="button" disabled={busy} onClick={clearSelectedItems}>清空全部选择</button>
               {workspacesFeatureEnabled && (
-                <button type="button" onClick={createWorkspaceFromActiveGroup} disabled={busy || selectedIds.length === 0}>创建为工作区</button>
+                <>
+                  <button type="button" disabled={busy || !selectedIds.length}
+                    onClick={() => setDialog({ type: "batch-workspace", ids: selectedIds, creating: false })}>加入工作区</button>
+                  <button type="button" disabled={busy || !selectedIds.length}
+                    onClick={() => setDialog({ type: "batch-workspace", ids: selectedIds, creating: true })}>创建为工作区</button>
+                </>
               )}
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  disabled={busy || !selectedIds.length}
+                  onClick={() => void addResourcesToOrbitDock(selectedIds)}
+                >
+                  发送到 Orbit Dock
+                </button>
+              )}
+              <button type="button" disabled={busy || !selectedIds.length}
+                onClick={() => void applyBatch({ type: "favorite", value: true }, "已设为星标")}>加星标</button>
+              <button type="button" disabled={busy || !selectedIds.length}
+                onClick={() => void applyBatch({ type: "favorite", value: false }, "已取消星标")}>取消星标</button>
               <button type="button" onClick={batchMoveSelected} disabled={busy || selectedIds.length === 0}>加标签</button>
               <button type="button" onClick={batchRemoveTagSelected} disabled={busy || selectedIds.length === 0}>批量移除标签</button>
               <button
@@ -4714,7 +5749,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     isOpen: true,
                     currentValue: "",
                     onSelect: (val) => {
-                      confirmBatchMoveToSubTag(val);
+                      void applyBatch({ type: "subTag", path: val }, val ? "已移动到 " + val : "已移回主目录");
                     }
                   });
                 }}
@@ -4723,6 +5758,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 移动至子目录
               </button>
               <button type="button" className="danger-action" onClick={batchDeleteSelected} disabled={busy || selectedIds.length === 0}>删除</button>
+            </div>}
           </MotionCollapse>
 
           <div
@@ -4737,6 +5773,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
               onDragEnd={handleDragEnd}
               onDragCancel={handleDragCancel}
             >
+              <DroppableOrbitDockBar
+                visible={isTauriRuntime() && Boolean(activeId && !activeId.startsWith("subtag-sortable-"))}
+                scopeLabel={dockScopeLabel}
+                alreadyInDock={Boolean(activeId && dockResourceIds.has(activeId))}
+              />
               {subTagTree.length > 0 ? (
                 <>
                   <DroppableRootSection displayMode={settings?.displayMode ?? "simple"}>
@@ -4769,7 +5810,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     return (
                       <SortableResourceRow
                         item={activeItem}
-                        selectedIds={selectedIds}
+                        selectedIds={selection}
                         batchMode={batchMode}
                         busy={busy}
                         onToggleSelected={toggleSelected}
@@ -4790,6 +5831,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                         hotkey={hotkeyBinderEnabled ? hotkeysBoundToItem[activeItem.id] : undefined}
                         isOverlay={true}
                         isSimple={isSimple}
+                        simpleKindLabel={showRows ? kindLabels.get(activeItem.kind) : undefined}
                         densityFactor={densityFactor}
                       />
                     );
@@ -4798,23 +5840,57 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 document.body
               )}
             </DndContext>
-            {renderedItems.length < filteredItems.length && (
+            {filteredItems.length > RESOURCE_RENDER_PAGE_SIZE && (
               <div className="resource-progressive-load">
-                <span>已显示 {renderedItems.length} / {filteredItems.length} 个资源</span>
-                <button
+                <PageNav label="资源库底部" start={resourceStart} end={resourceEnd} total={filteredItems.length}
+                  size={RESOURCE_RENDER_PAGE_SIZE} change={goToResourcePage}/>
+                {resourceEnd < filteredItems.length && <button
                   type="button"
                   className="secondary-action compact-action"
                   onClick={() => setResourceRenderLimit((current) => current + RESOURCE_RENDER_PAGE_SIZE)}
                 >
                   继续加载
-                </button>
+                </button>}
               </div>
             )}
-            {filteredItems.length === 0 && (
+            {snapshotLoading && items.length === 0 && (
+              <div className="resource-skeleton-grid" aria-label="正在加载资源" aria-busy="true">
+                {Array.from({ length: 6 }, (_, index) => (
+                  <div key={index} className="resource-skeleton-card">
+                    <span className="resource-skeleton-icon" />
+                    <div className="resource-skeleton-copy">
+                      <span className="resource-skeleton-line primary" />
+                      <span className="resource-skeleton-line secondary" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!snapshotLoading && filteredItems.length === 0 && (batchMode || (!dashboardMatches.length && !taskHits.length)) && (
               <div className="empty-state">
                 <Search size={28} />
                 <strong>未发现匹配资源</strong>
                 <span>调整搜索关键词、切换分组，或导入本地资源。</span>
+                <div className="empty-state-actions">
+                  {query.trim() && (
+                    <button type="button" className="secondary-action compact-action" onClick={() => setQuery("")}>
+                      清空搜索
+                    </button>
+                  )}
+                  {activeGroup !== "all" && (
+                    <button type="button" className="secondary-action compact-action" onClick={() => setActiveGroup("all")}>
+                      切换至「全部」分组
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="primary-action compact-action"
+                    onClick={() => setEditor({ mode: "create", input: makeEmptyInput() })}
+                  >
+                    <PlusCircle size={15} />
+                    添加资源
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -4835,6 +5911,21 @@ export function MainApp({ windowLabel }: MainAppProps) {
               </div>
             </div>
 
+            <TodayRail tasks={localTasks} workspace={recentWorkspace} open={openTasks}
+              workspaces={workspacesFeatureEnabled ? dashboardWorkspaces : []}
+              reload={refreshTasks} failure={taskLoadError}/>
+            {workbenchShowWorkspaces && workspacesFeatureEnabled && !pickingWorkspace && (
+              <div className="build-workspace">
+                <button type="button" disabled={busy || !items.length} onClick={() => {
+                  if (!batchMode) enterBatchMode(true);
+                  else if (selectedIds.length) setDialog({type:"batch-workspace",ids:selectedIds,creating:true});
+                  resourcePanelRef.current?.scrollIntoView({block:"nearest"});
+                }}><Briefcase size={16}/>{batchMode ? selectedIds.length ? "用所选资源创建工作区" : "请先选择资源" : "新建工作区"}<Forward size={15}/></button>
+                {!dashboardWorkspaces.length && <small>选几个常用软件和文件，一起启动，任务也留在这里。</small>}
+              </div>
+            )}
+            {(workbenchShowStatistics || workbenchShowStatus) && <details className="overview-detail">
+              <summary>工作台概览</summary>
             {workbenchShowStatistics && (
               <DndContext
                 sensors={sensors}
@@ -4862,6 +5953,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </section>
             )}
 
+            </details>}
             {workbenchShowWorkspaces && workspacesFeatureEnabled && dashboardWorkspaces.length > 0 && (
               <section className="operation-group workspaces-operation-group">
                 <div className="section-head slim">
@@ -4882,10 +5974,10 @@ export function MainApp({ windowLabel }: MainAppProps) {
                       >
                         {getWorkspaceIcon(ws.icon || "Briefcase", ws.color, 16)}
                       </div>
-                      <div className="dashboard-ws-info">
+                      <button type="button" className="dashboard-ws-info" title="查看关联任务与下一步" onClick={() => openTasks(ws.id)}>
                         <strong>{ws.name}</strong>
-                        <span>已启动 {ws.launchCount || 0} 次</span>
-                      </div>
+                        <span>{localTasks?.filter(t=>t.workspaceId===ws.id && !t.completed).length ?? 0} 项待办 · 查看任务</span>
+                      </button>
                       <MotionTooltipButton
                         type="button"
                         className="dashboard-ws-run-btn"
@@ -4918,8 +6010,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
             )}
 
             {workbenchShowToast && (
-            <section className="toast-line">
-              <CheckCircle2 size={18} />
+            <section className={`toast-line toast-line-${toastSeverity}`}>
+              {renderToastIcon(toastSeverity, 18)}
               <MotionStatusSwap statusKey={toast}>{toast}</MotionStatusSwap>
             </section>
             )}
@@ -5055,7 +6147,15 @@ export function MainApp({ windowLabel }: MainAppProps) {
         <p className="eyebrow">Behavior</p>
         <h2>即时生效</h2>
         <p>停用网址插件后，相关分组和资源会从界面隐藏，数据仍保留在本地数据库中。</p>
-        <button className="wide-command" onClick={() => setActiveGroup("web")}>
+        <button
+          type="button"
+          className="wide-command"
+          onClick={() => {
+            setActiveGroup("web");
+            setActiveView("dashboard");
+            setLocalAuxPanel(null);
+          }}
+        >
           <Globe size={17} />
           <span>检查网址分组</span>
         </button>
@@ -5064,9 +6164,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
   );
 
   const renderThemes = () => {
-    const isPremiumTheme = (themeId: string) => {
-      return ["local-galaxy", "orbit-dark", "ink-blue", "creative-mode"].includes(themeId);
-    };
+    const standard = themes.filter(theme => isStandardTheme(theme.id));
 
     const isBasicLight = (themeId: string) => {
       return ["atelier-zero", "atelier-charcoal", "atelier-mint", "atelier-sky", "atelier-pink", "atelier-grey", "atelier-lavender"].includes(themeId);
@@ -5076,25 +6174,30 @@ export function MainApp({ windowLabel }: MainAppProps) {
       return ["atelier-rust", "atelier-coal", "atelier-abyss", "atelier-amber"].includes(themeId);
     };
 
-    const premiumThemes = themes.filter((t) => isPremiumTheme(t.id));
+    const premiumThemes = themes.filter(t => !isStandardTheme(t.id) && !t.id.startsWith("atelier-") && t.builtin);
     const basicLightThemes = themes.filter((t) => isBasicLight(t.id));
     const basicDarkThemes = themes.filter((t) => isBasicDark(t.id));
-    const otherThemes = themes.filter((t) => !isPremiumTheme(t.id) && !isBasicLight(t.id) && !isBasicDark(t.id));
-    const allPremium = [...premiumThemes, ...otherThemes];
+    const otherThemes = themes.filter(t => !standard.includes(t) && !basicLightThemes.includes(t) && !basicDarkThemes.includes(t) && !premiumThemes.includes(t));
 
-    const renderThemeCard = (theme: ThemeManifest) => (
-      <button key={theme.id} className={`theme-card ${theme.id === settings?.activeThemeId ? "selected" : ""}`} onClick={() => changeTheme(theme.id)}>
-        <span className="theme-swatches">
-          <i style={{ background: theme.tokens["--bg"] }} />
-          <i style={{ background: theme.tokens["--accent"] }} />
-          <i style={{ background: theme.tokens["--accent-2"] }} />
-          <i style={{ background: theme.tokens["--accent-3"] }} />
+    const renderThemeCard = (theme: ThemeManifest) => {
+      const selected = theme.id === activeTheme?.id;
+      const palette = (t: ThemeManifest) => (
+        <span className="theme-sample" aria-hidden="true" style={{
+          background: t.tokens["--bg"],
+          "--sample-rail": t.tokens["--rail"] ?? t.tokens["--surface-strong"],
+          "--sample-panel": t.tokens["--surface"], "--sample-text": t.tokens["--text"],
+          "--sample-accent": t.tokens["--accent"] ?? t.tokens["--teal"]
+        } as CSSProperties}><i/><i/><i/></span>
+      );
+      return <button key={theme.id} type="button" aria-pressed={selected} disabled={busy}
+        className={`theme-card${selected ? " selected" : ""}`} onClick={() => changeTheme(theme.id)}>
+        <span className="theme-samples">
+          {theme.id === "orbit-system" ? standard.filter(t => t.id !== theme.id).map(t => <span key={t.id}>{palette(t)}</span>) : palette(theme)}
         </span>
-        <strong>{theme.name}</strong>
+        <strong>{theme.name}{selected && <Check size={15} aria-label="当前主题"/>}</strong>
         <small>{theme.description}</small>
-        <em>{theme.builtin ? "官方主题" : "本地主题包"}</em>
-      </button>
-    );
+      </button>;
+    };
 
     return (
       <section className="settings-page-grid theme-settings">
@@ -5106,18 +6209,29 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </div>
           </div>
           <div className="theme-group-container">
+            <h3 className="theme-group-title">基础外观</h3>
+            <div className="theme-grid">{standard.map(renderThemeCard)}</div>
             <h3 className="theme-group-title">高级主题</h3>
-            <div className="theme-grid">
-              {allPremium.map(renderThemeCard)}
-            </div>
-            <h3 className="theme-group-title">基础主题 - 亮色</h3>
-            <div className="theme-grid">
-              {basicLightThemes.map(renderThemeCard)}
-            </div>
-            <h3 className="theme-group-title">基础主题 - 暗色</h3>
-            <div className="theme-grid">
-              {basicDarkThemes.map(renderThemeCard)}
-            </div>
+            <div className="theme-grid">{premiumThemes.map(renderThemeCard)}</div>
+            {galaxyActive && <div className="galaxy-detail">
+              <label>星河图层
+                <select value={galaxyLevel} onChange={e => selectLevel(e.target.value as GalaxyLevel)}>
+                  {(Object.keys(galaxyLevels) as GalaxyLevel[]).map(level =>
+                    <option key={level} value={level}>{galaxyLevels[level]}</option>)}
+                </select>
+              </label>
+              <p>{settings?.safeMode ? "安全模式下仅使用配色。" : galaxyFailed ? "图像模块未加载，已保留配色。"
+                : galaxyLevel === "full" ? "加载星云、星点、轨道与纹理，可能占用更多内存和显存。"
+                : galaxyLevel === "still" ? "只显示一张静态背景图。" : "保留星河的深空底色和金色高光，关闭背景图片。"}</p>
+            </div>}
+            <h3 className="theme-group-title">Atelier · 亮色</h3>
+            <div className="theme-grid">{basicLightThemes.map(renderThemeCard)}</div>
+            <h3 className="theme-group-title">Atelier · 暗色</h3>
+            <div className="theme-grid">{basicDarkThemes.map(renderThemeCard)}</div>
+            {!!otherThemes.length && <>
+              <h3 className="theme-group-title">本地主题包</h3>
+              <div className="theme-grid">{otherThemes.map(renderThemeCard)}</div>
+            </>}
           </div>
         </div>
         <div className="setting-card info-card">
@@ -5174,7 +6288,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     const today = todayKey();
     const totalIndexedTasks = obsidianVaults.reduce((sum, vault) => sum + vault.taskCount, 0);
     const totalIndexedFiles = obsidianVaults.reduce((sum, vault) => sum + vault.fileCount, 0);
-    const dueToday = obsidianTasks.filter((task) => task.dueDate === today).length;
+    const dueToday = obsidianCounts.today;
     const activeVault = obsidianVaults.find((vault) => vault.id === activeObsidianVault);
 
     return (
@@ -5182,7 +6296,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         <section className="kpi-grid obsidian-kpis" aria-label="Obsidian overview">
           <article className="kpi-card">
             <span>未完成待办</span>
-            <strong>{obsidianTasks.length}</strong>
+            <strong>{obsidianCounts.open}</strong>
             <em>当前搜索范围</em>
           </article>
           <article className="kpi-card">
@@ -5271,21 +6385,21 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     </span>
                   </button>
                   <div className="tile-actions obsidian-note-actions">
-                    <MotionTooltipButton tooltip="添加到待办" onClick={() => void openTodoPanelForNote(note)} disabled={busy || note.taskCount === 0}>
+                    <MotionTooltipButton className="trip-action" tooltip="添加到待办" onClick={() => void openTodoPanelForNote(note)} disabled={busy || note.taskCount === 0}>
                       <CheckCircle2 size={15} />
                     </MotionTooltipButton>
                     <MotionTooltipButton className={`favorite-action ${isFavorite ? "is-favorite" : ""}`} tooltip={isFavorite ? "取消星标" : "添加星标"} onClick={() => void toggleObsidianNoteFavoriteAction(note)} disabled={busy}>
-                      {isFavorite ? <img src={localGalaxyAssets.icons.favoriteStar20.src} alt="" /> : <Star size={15} />}
+                      {isFavorite && artwork ? <img src={artwork.localGalaxyAssets.icons.favoriteStar20.src} alt="" decoding="async" /> : <Star size={15} fill={isFavorite ? "currentColor" : "none"} />}
                     </MotionTooltipButton>
-                    <MotionTooltipButton tooltip={linkedItem ? "编辑资源" : "打开笔记"} onClick={() => editObsidianNoteResource(note)} disabled={busy}>
+                    <MotionTooltipButton className="edit-action" tooltip={linkedItem ? "编辑资源" : "打开笔记"} onClick={() => editObsidianNoteResource(note)} disabled={busy}>
                       <Pencil size={15} />
                     </MotionTooltipButton>
                     {linkedItem ? (
-                      <MotionTooltipButton tooltip="从资源中心移除" onClick={() => removeItem(linkedItem)} disabled={busy}>
+                      <MotionTooltipButton className="delete-action" tooltip="从资源中心移除" onClick={() => removeItem(linkedItem)} disabled={busy}>
                         <Trash2 size={15} />
                       </MotionTooltipButton>
                     ) : (
-                      <MotionTooltipButton tooltip="添加到资源中心" onClick={() => void addObsidianNoteToResources(note)} disabled={busy}>
+                      <MotionTooltipButton className="edit-action" tooltip="添加到资源中心" onClick={() => void addObsidianNoteToResources(note)} disabled={busy}>
                         <PlusCircle size={15} />
                       </MotionTooltipButton>
                     )}
@@ -5315,8 +6429,9 @@ export function MainApp({ windowLabel }: MainAppProps) {
         <div className="section-head">
           <div>
             <p className="eyebrow">Logs</p>
-            <h2>{logs.length} 条最近事件</h2>
+            <h2>{loadingLogs ? "正在加载日志…" : `${logs.length} 条最近事件`}</h2>
           </div>
+          <button type="button" className="secondary-action" disabled={loadingLogs} onClick={() => setLogRevision(v => v + 1)}>刷新日志</button>
         </div>
         <div className="log-list">
           {logs.map((log) => (
@@ -5326,7 +6441,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
               <em>{lastLaunchedText({ lastLaunchedAt: log.createdAt } as OrbitItem)}</em>
             </article>
           ))}
-          {logs.length === 0 && <p className="empty-copy">暂无插件日志。</p>}
+          {logError && <p role="alert">日志读取失败 · {logError}</p>}
+          {!loadingLogs && !logError && logs.length === 0 && <p className="empty-copy">暂无插件日志。</p>}
         </div>
       </div>
     </section>
@@ -5451,7 +6567,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
         <p>配置首页资源管理方式与本地程序扫描入口。</p>
         <div className="setting-list action-stack">
           <label className="setting-inline">
-            <input type="checkbox" checked={batchMode} onChange={(event) => (event.target.checked ? enterBatchMode() : exitBatchMode())} />
+            <input type="checkbox" disabled={busy} checked={batchMode} onChange={(event) => (event.target.checked ? enterBatchMode() : exitBatchMode())} />
             批量操作模式
           </label>
           <label className="setting-inline">
@@ -5756,7 +6872,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       <div className="setting-card">
         <p className="eyebrow">Backup</p>
         <h2>导入导出</h2>
-        <p>导出 JSON 备份，或从已有备份恢复资源目录。</p>
+        <p>导出或恢复资源和本地任务。工作区定义、桌面布局与壁纸需另行保留。</p>
         <button className="wide-command" onClick={runExport}>
           <Download size={17} />
           <span>导出 JSON</span>
@@ -5770,7 +6886,17 @@ export function MainApp({ windowLabel }: MainAppProps) {
         <p className="eyebrow">Portable path</p>
         <h2>失效资源修复</h2>
         <p>先检查路径，再按前缀生成逐项预览；确认保存会先创建 catalog 备份，不会修改目标磁盘文件。</p>
-        <button className="wide-command" onClick={() => setResourcePathRepairOpen(true)} disabled={busy}>
+        <button className="wide-command" onClick={async () => {
+          if (!isAuxWindow) { setResourcePathRepairOpen(true); return; }
+          setBusy(true);
+          try {
+            const snapshot = await loadSnapshot("main");
+            setItems(snapshot.items);
+            setGroups(snapshot.groups);
+            setResourcePathRepairOpen(true);
+          } catch (error) { setToast(`读取资源失败 · ${String(error)}`); }
+          finally { setBusy(false); }
+        }} disabled={busy}>
           <ScanSearch size={17} />
           <span>检查并预览路径修复</span>
         </button>
@@ -5791,10 +6917,10 @@ export function MainApp({ windowLabel }: MainAppProps) {
     <section className="settings-page-grid about-settings">
       <div className="setting-card wide-card about-card">
         <p className="eyebrow">About</p>
-        <h2>OrbitStart</h2>
+        <h2>{productLabel}</h2>
         <p>原创 Windows 启动工作台，面向本地应用、文件、网址、脚本和插件入口的统一管理。</p>
         <div className="about-stats">
-          <span><strong>{items.length}</strong>资源</span>
+          <span><strong>{isAuxWindow ? auxItemCount : items.length}</strong>资源</span>
           <span><strong>{enabledPlugins}</strong>启用插件</span>
           <span><strong>{themes.length}</strong>主题</span>
           <span><strong>{APP_VERSION}</strong>版本</span>
@@ -5804,11 +6930,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
             type="button"
             className="wide-command"
             data-testid="check-updates-button"
-            disabled={isCheckingForUpdate}
+            disabled={previewBuild || isCheckingForUpdate}
             onClick={() => void checkForUpdates(true)}
           >
             <RefreshCcw size={17} aria-hidden="true" />
-            <span>{isCheckingForUpdate ? "正在检查更新…" : "检查更新"}</span>
+            <span>{previewBuild ? "体验版不接收正式版更新" : isCheckingForUpdate ? "正在检查更新…" : "检查更新"}</span>
           </button>
           <p className="about-update-status" data-testid="update-check-status" aria-live="polite">
             {updateCheckMessage}
@@ -5885,7 +7011,14 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 <small>{vault.fileCount} 篇笔记 · {vault.taskCount} 条 checkbox · {formatIndexTime(vault.lastIndexedAt)}</small>
               </div>
               <div>
-                <button type="button" className="secondary-action compact-action" onClick={() => setActiveView("obsidian")}>
+                <button
+                  type="button"
+                  className="secondary-action compact-action"
+                  onClick={() => {
+                    setActiveView("obsidian");
+                    setLocalAuxPanel(null);
+                  }}
+                >
                   查看
                 </button>
                 <button
@@ -6267,6 +7400,31 @@ export function MainApp({ windowLabel }: MainAppProps) {
       );
     }
 
+    if (dialog.type === "batch-workspace") {
+      return <Suspense fallback={null}>
+        <WorkspaceSelection ids={dialog.ids} creating={dialog.creating} catalog={itemById}
+          busy={busy} setBusy={setBusy} close={() => setDialog(null)} saved={({ count, changed }, edit) => {
+            setDialog(null);
+            exitBatchMode();
+            if (count > 0) {
+              void pluginHost?.commands.run("workspaces.reload").catch(console.error);
+              if (edit && changed.length === 1) {
+                try {
+                  localStorage.setItem("orbitstart.workspaces.editing_id", changed[0]);
+                } catch {
+                  setToast("工作区已保存，无法自动打开编辑器，请在工作区列表中查看");
+                  return;
+                }
+                setActiveView("workspaces");
+              } else if (dialog.creating && changed.length === 1) {
+                openTasks(changed[0]);
+              }
+            }
+            setToast(count ? "已向 " + changed.length + " 个工作区添加 " + count + " 个步骤" : "资源已在所选工作区中");
+          }}/>
+      </Suspense>;
+    }
+
     if (dialog.type === "batch-delete") {
       return (
         <section className="palette-backdrop centered-backdrop" role="dialog" aria-modal="true" onClick={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
@@ -6281,11 +7439,15 @@ export function MainApp({ windowLabel }: MainAppProps) {
               </button>
             </div>
             <div className="dialog-body">
-              <p className="dialog-warning">将从资源库移除当前选中的 {selectedIds.length} 个资源，不会删除本地文件。</p>
+              <p className="dialog-warning">将从资源库移除 {dialog.ids.length} 个资源，不会删除本地文件。</p>
+              {dialog.outside > 0 && <p>发起删除时有 {dialog.outside} 个资源不在筛选结果中。</p>}
+              <p>将一并移除 {dialog.impact.trips} 条 Tip 和 {dialog.impact.shortcuts} 个资源快捷键。</p>
+              {dialog.impact.steps > 0 && <p className="dialog-warning">{dialog.impact.workspaces} 个工作区的 {dialog.impact.steps} 个步骤引用了这些资源，删除后需重新关联。</p>}
+              {!dialog.impact.initialized && <p>旧版工作区还未迁移，无法统计其中的引用。</p>}
             </div>
             <div className="modal-actions">
               <button type="button" className="secondary-action" onClick={() => setDialog(null)}>取消</button>
-              <button type="button" className="danger-action dialog-action" onClick={() => void confirmBatchDeleteSelected()} disabled={busy}>
+              <button type="button" className="danger-action dialog-action" onClick={() => void applyBatch({ type: "delete", impact: dialog.impact }, "已从资源库移除", dialog.ids)} disabled={busy}>
                 删除
               </button>
             </div>
@@ -6330,7 +7492,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
               <button
                 type="button"
                 className="primary-action"
-                onClick={() => void confirmBatchMoveSelected(dialog.groupId)}
+                onClick={() => void applyBatch({ type: "addTag", tag: dialog.groupId }, "已添加标签")}
                 disabled={busy || selectedIds.length === 0 || moveGroups.length === 0}
               >
                 添加标签
@@ -6342,7 +7504,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
     }
 
     if (dialog.type === "batch-remove-tag") {
-      const selected = items.filter((item) => selectedIds.includes(item.id));
+      const selected = items.filter((item) => selection.has(item.id));
       const selectedItemGroups = Array.from(new Set(selected.flatMap((item) => splitGroupIds(item.group)))).filter(Boolean);
       const tagsToRemove = selectedItemGroups.map(id => {
         const groupObj = groups.find(g => g.id === id);
@@ -6388,7 +7550,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
               <button
                 type="button"
                 className="danger-action dialog-action"
-                onClick={() => void confirmBatchRemoveTag(dialog.tagId)}
+                onClick={() => void applyBatch({ type: "removeTag", tag: dialog.tagId }, "已移除标签")}
                 disabled={busy || selectedIds.length === 0 || tagsToRemove.length === 0 || !dialog.tagId}
               >
                 移除标签
@@ -6454,7 +7616,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </div>
             <div className="dialog-body">
               <p className="dialog-warning" style={{ margin: 0, padding: "var(--space-3) var(--space-4)", background: "rgba(255, 122, 144, 0.08)", border: "1px solid rgba(255, 122, 144, 0.2)", borderRadius: "8px", color: "var(--danger)", fontSize: "13px", lineHeight: "1.6" }}>
-                确定要恢复初始化吗？这将会清空所有的资源卡片、插件配置和用户自定义分组，且操作不可逆！
+                确定要恢复初始化吗？将清空资源卡片、分组、插件配置、工作区、任务、专注记录、暂存架、桌面布局，以及本机保存的壁纸和歌词副本。此操作无法撤销。
               </p>
             </div>
             <div className="modal-actions">
@@ -6494,33 +7656,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 />
               </label>
 
-              <div style={{ marginTop: '16px' }}>
-                <label style={{ fontWeight: '500', marginBottom: '8px', display: 'block' }}>选择要放入该子目录的资源：</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px', maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '8px' }}>
-                  {filteredItems.map((item) => {
-                    const isChecked = dialog.itemIds.includes(item.id);
-                    return (
-                      <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => {
-                            const nextItemIds = isChecked
-                              ? dialog.itemIds.filter((id) => id !== item.id)
-                              : [...dialog.itemIds, item.id];
-                            setDialog((current) => (current?.type === "create-subtag" ? { ...current, itemIds: nextItemIds } : current));
-                          }}
-                        />
-                        <Icon name={item.icon} size={15} />
-                        <span>{item.title}</span>
-                      </label>
-                    );
-                  })}
-                  {filteredItems.length === 0 && (
-                    <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>当前分组下暂无资源</span>
-                  )}
-                </div>
-              </div>
+              <ResourceChecklist items={filteredItems} ids={dialog.itemIds} icon={item => <Icon name={item.icon} size={15}/>}
+                onChange={itemIds => setDialog(current => current?.type === "create-subtag" ? { ...current, itemIds } : current)}/>
             </div>
             <div className="modal-actions">
               <button type="button" className="secondary-action" onClick={() => setDialog(null)}>取消</button>
@@ -6692,6 +7829,44 @@ export function MainApp({ windowLabel }: MainAppProps) {
       );
     }
 
+    if (dialog.type === "group-delete") {
+      return (
+        <section className="palette-backdrop centered-backdrop" role="dialog" aria-modal="true" onClick={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
+          <div className="modal-panel dialog-panel">
+            <div className="modal-head">
+              <div>
+                <p className="eyebrow" style={{ color: "var(--danger)" }}>Delete group</p>
+                <h2>删除标签</h2>
+              </div>
+              <button type="button" className="icon-action" aria-label="关闭" onClick={() => setDialog(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="dialog-body">
+              <p className="dialog-warning" style={{ margin: 0 }}>
+                确定删除标签「<strong>{dialog.group.title}</strong>」？这会移除该分组标签（不会删除真实文件）。
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="secondary-action" onClick={() => setDialog(null)}>取消</button>
+              <button
+                type="button"
+                className="danger-action dialog-action"
+                onClick={() => {
+                  const groupId = dialog.group.id;
+                  setDialog(null);
+                  void removeGroup(groupId);
+                }}
+                disabled={busy}
+              >
+                确定删除
+              </button>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
     return null;
   };
 
@@ -6699,31 +7874,71 @@ export function MainApp({ windowLabel }: MainAppProps) {
     if (!contextMenu) return null;
     const resource = contextMenu.kind === "resource" ? items.find((item) => item.id === contextMenu.resourceId) : null;
 
+    const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+      const buttons = Array.from(
+        event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")
+      );
+      if (buttons.length === 0) return;
+      const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        buttons[(activeIndex + 1) % buttons.length]?.focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        buttons[(activeIndex - 1 + buttons.length) % buttons.length]?.focus();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        buttons[0]?.focus();
+      } else if (event.key === "End") {
+        event.preventDefault();
+        buttons[buttons.length - 1]?.focus();
+      }
+    };
+
     return (
-      <section
-        ref={contextMenuRef}
-        className="context-menu"
-        style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onContextMenu={(event) => event.preventDefault()}
-      >
+      <>
+        <div
+          className="context-menu-backdrop"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setContextMenu(null);
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setContextMenu(null);
+          }}
+        />
+        <section
+          ref={contextMenuRef}
+          role="menu"
+          className="context-menu"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={handleMenuKeyDown}
+        >
         {contextMenu.kind === "edit" && (
           <>
-            <button type="button" onClick={() => void runEditContextAction("cut")}>剪切</button>
-            <button type="button" onClick={() => void runEditContextAction("copy")}>复制</button>
-            <button type="button" onClick={() => void runEditContextAction("paste")}>粘贴</button>
+            <button type="button" role="menuitem" onClick={() => void runEditContextAction("cut")}>剪切</button>
+            <button type="button" role="menuitem" onClick={() => void runEditContextAction("copy")}>复制</button>
+            <button type="button" role="menuitem" onClick={() => void runEditContextAction("paste")}>粘贴</button>
             <span className="context-separator" />
-            <button type="button" onClick={() => void runEditContextAction("select-all")}>全选</button>
+            <button type="button" role="menuitem" onClick={() => void runEditContextAction("select-all")}>全选</button>
           </>
         )}
 
         {contextMenu.kind === "resource" && resource && (
           <>
-            <button type="button" onClick={() => void runResourceContextAction("launch", resource)}>启动</button>
-            <button type="button" disabled>以管理员身份启动</button>
+            <button type="button" role="menuitem" onClick={() => void runResourceContextAction("launch", resource)}>启动</button>
+            {isTauriRuntime() && (
+              <button type="button" role="menuitem" onClick={() => void runResourceContextAction("dock", resource)}>
+                {dockResourceIds.has(resource.id) ? "从 Orbit Dock 移除" : "移动到 Orbit Dock"}
+              </button>
+            )}
             <span className="context-separator" />
-            <button type="button" onClick={() => void runResourceContextAction("reveal", resource)}>打开所在位置</button>
-            <button type="button" onClick={() => void runResourceContextAction("copy", resource)}>复制路径 / URL</button>
+            <button type="button" role="menuitem" onClick={() => void runResourceContextAction("reveal", resource)}>打开所在位置</button>
+            <button type="button" role="menuitem" onClick={() => void runResourceContextAction("copy", resource)}>复制路径 / URL</button>
             <span className="context-separator" />
             {hotkeyBinderEnabled && (
               <>
@@ -6836,8 +8051,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
               </button>
               <button
                 type="button"
+                role="menuitem"
                 className="context-danger"
-                onClick={() => { void removeGroup(targetGroup.id); setContextMenu(null); }}
+                onClick={() => {
+                  setDialog({ type: "group-delete", group: targetGroup });
+                  setContextMenu(null);
+                }}
                 disabled={busy}
               >
                 {`删除标签“${targetGroup.title}”`}
@@ -6909,7 +8128,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </>
           );
         })()}
-      </section>
+        </section>
+      </>
     );
   };
 
@@ -6960,26 +8180,51 @@ export function MainApp({ windowLabel }: MainAppProps) {
           <div className="modal-head">
             <div>
               <p className="eyebrow">Backup</p>
-              <h2>JSON 导入导出</h2>
+              <h2>备份与恢复</h2>
             </div>
             <button className="icon-action" onClick={() => setBackupOpen(false)}>
               <X size={18} />
             </button>
           </div>
+          <div className="backup-options">
+            <label><input type="checkbox" checked={includeWorkspaces} disabled={busy}
+              onChange={e => { setIncludeWorkspaces(e.target.checked); setBackupPreview(""); }} /> 同时备份工作区、启动步骤和脚本正文</label>
+            <p>{includeWorkspaces ? "导出包含工作区。恢复后需检查并手动启用。" : "只备份资源、任务、分组和相关设置。要换机继续工作，请勾选上方选项。"}</p>
+            <p>备份可能含本地路径、启动参数和私密内容，请妥善保管。桌面方案可在桌面编辑器单独导出。</p>
+          </div>
           {backupPath && <p className="backup-path">上次导出：{backupPath}</p>}
-          <textarea
+          <details className="backup-code"><summary>查看或粘贴 JSON</summary><textarea aria-label="备份 JSON" disabled={busy} spellCheck={false}
             value={backupJson}
-            onChange={(event) => setBackupJson(event.target.value)}
-            placeholder="点击导出生成 JSON，或在这里粘贴要导入的 OrbitStart JSON。"
+            onChange={event => { setBackupPreview(""); setBackupJson(event.target.value); }}
+            placeholder="导出生成 JSON，或选择备份文件、在这里粘贴 JSON。"
           />
+          </details>
+          {backupPreview && <div className="backup-options" role="status">
+            <strong>{backupPreview}</strong>
+            <p>仅导入可信备份。相同路径的资源、插件和主题设置可能更新，同 ID 任务与工作区保留本机版本。导入的新任务需重新设置提醒。</p>
+          </div>}
           <div className="modal-actions">
+            <input ref={backupFile} type="file" accept=".json,application/json" hidden onChange={async e => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (!file) return;
+              setBusy(true);
+              try {
+                setBackupJson(await file.text());
+                setBackupPreview("");
+              } catch (error) { setToast(String(error)); }
+              finally { setBusy(false); }
+            }} />
+            <button className="secondary-action" onClick={() => backupFile.current?.click()} disabled={busy}>
+              选择文件
+            </button>
             <button className="secondary-action" onClick={runExport} disabled={busy}>
               <Download size={18} />
               导出
             </button>
-            <button className="primary-action" onClick={runImport} disabled={busy}>
+            <button className="primary-action" onClick={runImport} disabled={busy || !backupJson.trim()}>
               <Upload size={18} />
-              导入
+              {backupPreview ? "确认导入" : "预览导入"}
             </button>
           </div>
         </div>
@@ -7010,9 +8255,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
       closeImportPreview();
       if (importPreview.kind === "shortcuts" && result.itemIds.length > 0) {
         void hydrateShortcutIcons(result.itemIds)
-          .then(async (updated) => {
+          .then(updated => {
             if (updated > 0) {
-              await reload();
               setToast(`资源导入完成，已在后台补全 ${updated} 个程序图标`);
             }
           })
@@ -7116,8 +8360,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
     return (
       <>
         <main className={`app-shell todo-window-shell density-${density}`} style={appShellStyle} onContextMenu={handleAppContextMenu}>
-          {isLocalGalaxyTheme && (
-            <LocalGalaxyBackdrop
+          {galaxy && (
+            <galaxy.LocalGalaxyBackdrop singleLayer={galaxyLevel === "still"}
               mainOpacity={0.56}
               nebulaOpacity={0.1}
               starOpacity={0.1}
@@ -7126,7 +8370,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
               showOrbitLayer={false}
             />
           )}
-          <WindowResizeEdges />
+          <WindowResizeEdges disabled={isWindowMaximized} />
           <header className="window-titlebar todo-titlebar" data-tauri-drag-region="deep">
             <div className="window-brand">
               <span className="window-brand-glyph">{renderBrandIcon(12)}</span>
@@ -7137,9 +8381,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
               <MotionTooltipButton type="button" className={`pin-window ${todoPanelPinned ? "is-pinned" : ""}`} tooltip={todoPanelPinned ? "取消置顶" : "窗口置顶"} onClick={() => void toggleTodoPanelPin()}>
                 {todoPanelPinned ? <PinOff size={14} /> : <Pin size={14} />}
               </MotionTooltipButton>
-              <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}>-</MotionTooltipButton>
-              <MotionTooltipButton type="button" tooltip="最大化或还原" onClick={toggleMaximizeWindow}>□</MotionTooltipButton>
-              <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}>×</MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}><WindowMinimizeGlyph /></MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip={isWindowMaximized ? "还原窗口" : "最大化"} onClick={toggleMaximizeWindow}>
+                {isWindowMaximized ? <WindowRestoreGlyph /> : <WindowMaximizeGlyph />}
+              </MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}><WindowCloseGlyph /></MotionTooltipButton>
             </div>
           </header>
 
@@ -7170,6 +8416,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     <input
                       type="checkbox"
                       checked={task.completed}
+                      disabled={todoSaving}
                       onChange={(event) => void handleTodoToggle(event as unknown as React.MouseEvent, task)}
                     />
                   </span>
@@ -7192,11 +8439,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
         </main>
         <AnimatePresence initial={false}>
           {contextMenu && (
-            <MotionPresenceLayer key={`${contextMenu.kind}-${contextMenu.x}-${contextMenu.y}`} kind="context">
+            <MotionPresenceLayer key={`context-${contextMenuOpenIdRef.current}`} kind="context">
               {renderContextMenu()}
             </MotionPresenceLayer>
           )}
         </AnimatePresence>
+        <ToastViewport toasts={floatingToasts} onDismiss={dismissFloatingToast} />
       </>
     );
   };
@@ -7215,8 +8463,8 @@ export function MainApp({ windowLabel }: MainAppProps) {
       <MotionProvider mode={settings?.motionMode ?? bootstrapMotionMode}>
         <>
         <main className={`app-shell aux-shell density-${density}`} style={appShellStyle} onContextMenu={handleAppContextMenu}>
-          {isLocalGalaxyTheme && (
-            <LocalGalaxyBackdrop
+          {galaxy && (
+            <galaxy.LocalGalaxyBackdrop singleLayer={galaxyLevel === "still"}
               mainOpacity={0.58}
               nebulaOpacity={0.1}
               starOpacity={0.08}
@@ -7225,7 +8473,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
               showOrbitLayer={false}
             />
           )}
-          <WindowResizeEdges />
+          <WindowResizeEdges disabled={isWindowMaximized} />
           <header className="window-titlebar" data-tauri-drag-region="deep">
             <div className="window-brand">
               <span className="window-brand-glyph">{renderBrandIcon(12)}</span>
@@ -7233,9 +8481,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </div>
             <div className="window-drag-fill" />
             <div className="window-controls" data-tauri-drag-region="false">
-              <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}>-</MotionTooltipButton>
-              <MotionTooltipButton type="button" tooltip="最大化或还原" onClick={toggleMaximizeWindow}>□</MotionTooltipButton>
-              <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}>×</MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}><WindowMinimizeGlyph /></MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip={isWindowMaximized ? "还原窗口" : "最大化"} onClick={toggleMaximizeWindow}>
+                {isWindowMaximized ? <WindowRestoreGlyph /> : <WindowMaximizeGlyph />}
+              </MotionTooltipButton>
+              <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}><WindowCloseGlyph /></MotionTooltipButton>
             </div>
           </header>
           <section className="aux-workspace">
@@ -7263,15 +8513,17 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 {renderResourcePathRepairDialog()}
               </MotionPresenceLayer>
             )}
+            {editor && <MotionPresenceLayer key="aux-editor">{renderResourceEditorDialog()}</MotionPresenceLayer>}
           </AnimatePresence>
         </main>
         <AnimatePresence initial={false}>
           {contextMenu && (
-            <MotionPresenceLayer key={`${contextMenu.kind}-${contextMenu.x}-${contextMenu.y}`} kind="context">
+            <MotionPresenceLayer key={`context-${contextMenuOpenIdRef.current}`} kind="context">
               {renderContextMenu()}
             </MotionPresenceLayer>
           )}
         </AnimatePresence>
+        <ToastViewport toasts={floatingToasts} onDismiss={dismissFloatingToast} />
         </>
       </MotionProvider>
     );
@@ -7300,6 +8552,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             <Suspense fallback={null}>
               <OnboardingWizard
           visible={!importPreview}
+          canCompose={workspacesFeatureEnabled && items.length > 0}
           onTemplateSelected={async (tags, groups) => {
             // Resolve current Windows username to replace [user] placeholders in template paths
             const userName = (typeof window !== "undefined" && (window as any).__ORBIT_USER_NAME__) || "";
@@ -7310,6 +8563,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             setBusy(true);
             try {
               for (const g of groups) {
+                if (!tags.some(t => t.group === g.id && t.kind !== "action_chain")) continue;
                 try {
                   await createCustomGroup(g.id, g.title, g.icon, g.description);
                 } catch (e) {
@@ -7324,7 +8578,13 @@ export function MainApp({ windowLabel }: MainAppProps) {
             let created = 0;
             try {
               for (const t of tags) {
+                if (t.target.includes("[user]") && !userName) continue;
+                if (t.kind === "action_chain") continue;
                 try {
+                  if (["app","file","folder"].includes(t.kind)) {
+                    const {isTauri,invoke}=await import("@tauri-apps/api/core");
+                    if (isTauri() && !await invoke<boolean>("check_path_exists",{path:resolvePath(t.target)})) continue;
+                  }
                   await createItem({
                     title: t.title,
                     subtitle: t.kind === "app" ? "本地程序" : t.kind === "website" ? "网址" : t.kind === "folder" ? "文件夹" : t.kind === "script" ? "脚本" : "动作链",
@@ -7332,7 +8592,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     group: t.group,
                     target: resolvePath(t.target),
                     aliases: [],
-                    tags: [t.kind === "action_chain" ? "automation" : "template"],
+                    tags: ["template"],
                     icon: t.icon,
                     accent: t.accent,
                     favorite: t.favorite ?? false
@@ -7344,7 +8604,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
               }
               // 3. Reload from database so React state reflects what's actually persisted
               await reload();
-              setToast(`已创建 ${created} 个示例资源`);
+              if (!created && tags.length) setToast("未添加示例，可直接扫描或手动添加资源");
             } catch (error) {
               setToast(`创建示例资源失败：${String(error)}`);
             } finally {
@@ -7358,8 +8618,10 @@ export function MainApp({ windowLabel }: MainAppProps) {
               await new Promise<void>((resolve, reject) => {
                 runNativeItemScan("shortcuts", resolve).catch(reject);
               });
+              return true;
             } catch (e) {
-              setToast(`扫描失败：${String(e)}`);
+              setToast(`扫描失败：${String(e)}`, "error");
+              return false;
             } finally {
               setBusy(false);
             }
@@ -7371,24 +8633,44 @@ export function MainApp({ windowLabel }: MainAppProps) {
               await new Promise<void>((resolve, reject) => {
                 runNativeItemScan("bookmarks", resolve).catch(reject);
               });
+              return true;
             } catch (e) {
-              setToast(`扫描失败：${String(e)}`);
+              setToast(`扫描失败：${String(e)}`, "error");
+              return false;
             } finally {
               setBusy(false);
             }
           }}
-          onComplete={() => {
+          onComplete={action => {
             setShowOnboarding(false);
-            setToast("欢迎使用 OrbitStart！按 Ctrl+K 随时唤起命令面板");
+            if (action === "compose") {
+              setActiveView("dashboard");
+              enterBatchMode(true);
+            } else if (action && action!=="restore") {
+              setFirstDesktop(action);
+              setLegacyDesktopEditorOpen(true);
+              setActiveView("desktop");
+            }
+            if (action==="restore") setBackupOpen(true);
+            
           }}
               />
             </Suspense>
           </MotionPresenceLayer>
         )}
       </AnimatePresence>
-      <main className={`app-shell density-${density} view-${activeView}`} style={appShellStyle} onContextMenu={handleAppContextMenu}>
-      {isLocalGalaxyTheme && (
-        <LocalGalaxyBackdrop
+      <main ref={mainAppShellRef} className={`app-shell density-${density} view-${activeView}`} style={appShellStyle} onContextMenu={handleAppContextMenu}>
+      {activeView === "desktop" && legacyDesktopEditorOpen ? (
+        <Suspense fallback={<div role="status">正在打开桌面…</div>}>
+          <Desktop initialPreset={firstDesktop} items={items} groups={groups} workspaces={workspacesFeatureEnabled ? dashboardWorkspaces : []}
+            openWorkspaces={() => !isLite ? setActiveView("workspaces") : setToast("精简版未包含工作区插件")}
+            tasks={localTasks} error={taskLoadError} reload={refreshTasks} requestTasks={setDesktopNeedsTasks}
+            openShelf={openShelf} openTasks={openTasks} exit={() => setLegacyDesktopEditorOpen(false)} launch={launchWorkspaceFromDashboard}
+            renderIcon={name => <Icon name={name} size={30} />} openItem={openItem} search={() => setPaletteOpen(true)} />
+        </Suspense>
+      ) : (<>
+      {galaxy && (
+        <galaxy.LocalGalaxyBackdrop singleLayer={galaxyLevel === "still"}
           mainOpacity={0.76}
           nebulaOpacity={activeView === "logs" ? 0.12 : 0.16}
           starOpacity={activeView === "settings" ? 0.18 : 0.12}
@@ -7398,17 +8680,19 @@ export function MainApp({ windowLabel }: MainAppProps) {
           continuous
         />
       )}
-      <WindowResizeEdges />
+      <WindowResizeEdges disabled={isWindowMaximized} />
       <header className="window-titlebar" data-tauri-drag-region="deep">
         <div className="window-brand">
           <span className="window-brand-glyph">{renderBrandIcon(12)}</span>
-          <span>OrbitStart</span>
+          <span>{productLabel}</span>
         </div>
         <div className="window-drag-fill" />
         <div className="window-controls" data-tauri-drag-region="false">
-          <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}>-</MotionTooltipButton>
-          <MotionTooltipButton type="button" tooltip="最大化或还原" onClick={toggleMaximizeWindow}>□</MotionTooltipButton>
-          <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}>×</MotionTooltipButton>
+          <MotionTooltipButton type="button" tooltip="最小化" onClick={minimizeWindow}><WindowMinimizeGlyph /></MotionTooltipButton>
+          <MotionTooltipButton type="button" tooltip={isWindowMaximized ? "还原窗口" : "最大化"} onClick={toggleMaximizeWindow}>
+            {isWindowMaximized ? <WindowRestoreGlyph /> : <WindowMaximizeGlyph />}
+          </MotionTooltipButton>
+          <MotionTooltipButton type="button" tooltip="关闭" className="close-window" onClick={closeWindow}><WindowCloseGlyph /></MotionTooltipButton>
         </div>
       </header>
       <aside className="sidebar">
@@ -7417,7 +8701,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             {renderBrandIcon(24)}
           </div>
           <div>
-            <strong>OrbitStart</strong>
+            <strong>{studioBuild ? "OrbitStart Studio" : previewBuild ? "OrbitStart · G7" : productLabel}</strong>
             <span>Desktop</span>
           </div>
         </div>
@@ -7429,9 +8713,14 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 type="button"
                 className={`rail-button ${activeView === item.id ? "active" : ""}`}
                 aria-label={item.title}
-                onClick={() => setActiveView(item.id)}
+                onPointerEnter={() => {
+                  if (item.id === "workspaces") prefetchWorkspaces();
+                  else if (item.id === "trips") prefetchTripPanel();
+                }}
+                onClick={() => item.id === "tasks" ? openTasks() : setActiveView(item.id)}
               >
                 {item.icon}
+                <span className="rail-label">{item.title}</span>
               </button>
             </MotionTooltip>
           ))}
@@ -7455,29 +8744,32 @@ export function MainApp({ windowLabel }: MainAppProps) {
         </MotionTooltip>
       </aside>
 
-      <section className="workspace">
+      <section
+        ref={workspaceScrollRef}
+        className="workspace"
+        onScroll={(event) => {
+          viewScrollTopsRef.current[activeView] = event.currentTarget.scrollTop;
+        }}
+      >
+        {activeView !== "desktop" && (
         <header className="topbar">
           <div data-motion-title={activeView}>
-            <p className="eyebrow">{themeLabel} · {settings?.globalHotkey ?? "Ctrl+Alt+Space"}</p>
+            <p className="eyebrow">{activeTheme && isStandardTheme(activeTheme.id) ? "" : themeLabel + " · "}{settings?.globalHotkey ?? "Ctrl+Alt+Space"}</p>
             <h1>{activeViewMeta[activeView].title}</h1>
             <span className="title-subtitle">{activeViewMeta[activeView].subtitle}</span>
           </div>
+          {activeView === "dashboard" && activeTheme?.id === "orbit-system" && resourceOrbit}
           {activeView === "dashboard" && (
             <div className="top-actions">
-              <MotionTooltip label={`界面密度：${densityValue}%`} placement="top">
-                <div className="density-slider-container">
-                  <SlidersHorizontal size={15} className="density-slider-icon" />
-                  <input
-                    type="range"
-                    className="density-slider"
-                    min="0"
-                    max="100"
-                    aria-label={`界面密度：${densityValue}%`}
-                    value={densityValue}
-                    onChange={handleDensityChange}
-                  />
-                </div>
-              </MotionTooltip>
+              <button type="button" className="secondary-action compact-action" onClick={() => setActiveView("desktop")}>
+                <Monitor size={16} />Orbit Desktop
+              </button>
+              <DensitySlider
+                value={densityValue}
+                isSimple={isSimple}
+                shellRef={mainAppShellRef}
+                onCommit={commitDensityValue}
+              />
               <MotionTooltipButton type="button" className="icon-action" tooltip="主题工作室" onClick={() => void openPanelWindow("themes")}>
                 <Palette size={19} />
               </MotionTooltipButton>
@@ -7493,6 +8785,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
             </div>
           )}
         </header>
+        )}
 
         {(activeView === "dashboard" || (activeView === "trips" && tripsFeatureEnabled) || (activeView === "obsidian" && obsidianFeatureEnabled)) && (
           <section className="hero-strip">
@@ -7510,6 +8803,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 onChange={(event) => {
                   const val = event.target.value;
                   if (activeView === "dashboard") {
+                    setSearchHighlightIndex(-1);
                     setQuery(val);
                   } else if (activeView === "trips") {
                     setTripsQuery(val);
@@ -7517,9 +8811,61 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     setObsidianQuery(val);
                   }
                 }}
+                onKeyDown={(event) => {
+                  if (activeView !== "dashboard" || event.nativeEvent.isComposing) return;
+                  if (event.key === "Enter") {
+                    if (batchMode || query !== deferredQuery) { event.preventDefault(); return; }
+                    if (defaultWorkspace || (searchHighlightIndex < 0 && exactWorkspaces.length > 1)) {
+                      event.preventDefault();
+                      if (defaultWorkspace) { setQuery(""); openTasks(defaultWorkspace.id); }
+                      else setToast("有多个同名工作区，请点选要进入的工作区");
+                      return;
+                    }
+                    if (defaultTask || (searchHighlightIndex < 0 && exactTasks.length > 1)) {
+                      event.preventDefault();
+                      if (defaultTask) visitTask(defaultTask);
+                      else setToast("有多个同名待办，请按工作区选择");
+                      return;
+                    }
+                  }
+                  if (!renderedItems.length) return;
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setSearchHighlightIndex((prev) => {
+                      const next = prev < 0 ? 0 : (prev + 1) % renderedItems.length;
+                      const targetId = renderedItems[next]?.id;
+                      if (targetId) {
+                        requestAnimationFrame(() => {
+                          document
+                            .querySelector<HTMLElement>(`.resource-row[data-resource-id="${escapeCssAttr(targetId)}"]`)
+                            ?.scrollIntoView({ block: "nearest", behavior: "auto" });
+                        });
+                      }
+                      return next;
+                    });
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setSearchHighlightIndex((prev) => {
+                      const next = prev <= 0 ? renderedItems.length - 1 : prev - 1;
+                      const targetId = renderedItems[next]?.id;
+                      if (targetId) {
+                        requestAnimationFrame(() => {
+                          document
+                            .querySelector<HTMLElement>(`.resource-row[data-resource-id="${escapeCssAttr(targetId)}"]`)
+                            ?.scrollIntoView({ block: "nearest", behavior: "auto" });
+                        });
+                      }
+                      return next;
+                    });
+                  } else if (event.key === "Enter" && (query.trim().length > 0 || searchHighlightIndex >= 0)) {
+                    event.preventDefault();
+                    const picked = renderedItems[searchHighlightIndex >= 0 ? searchHighlightIndex : 0];
+                    if (picked) void openItem(picked);
+                  }
+                }}
                 placeholder={
                   activeView === "dashboard"
-                    ? "搜索应用、文件、网址、脚本、插件或标签..."
+                    ? localTasks ? "搜索资源、工作区、待办或标签..." : "搜索资源、工作区、插件或标签..."
                     : activeView === "trips"
                     ? "搜索 Tip 标题、内容、状态或标签..."
                     : "搜索笔记标题、路径、Vault 或标签..."
@@ -7541,10 +8887,27 @@ export function MainApp({ windowLabel }: MainAppProps) {
               </div>
             </div>
             {activeView === "dashboard" && (
+              <div className="dashboard-shortcuts">
+              {recentWorkspace && (
+                <button type="button" className="secondary-action"
+                  title={`回到「${recentWorkspace.name}」的关联任务，不启动外部应用`}
+                  onClick={() => openTasks(recentWorkspace.id)}>
+                  <span className="resume-workspace-label">继续 · {recentWorkspace.name}</span>
+                </button>
+              )}
+              {!isLite && (
+                <button type="button" className="secondary-action" onClick={() => setActiveView("workspaces")}>
+                  <Briefcase size={16} />工作区
+                </button>
+              )}
+              <button type="button" className="secondary-action" onClick={() => openTasks()}>
+                <ListChecks size={16} />任务清单
+              </button>
               <button type="button" className="primary-action" onClick={() => setEditor({ mode: "create", input: makeEmptyInput() })} disabled={busy}>
                 <PlusCircle size={18} />
                 添加资源
               </button>
+              </div>
             )}
           </section>
         )}
@@ -7553,11 +8916,67 @@ export function MainApp({ windowLabel }: MainAppProps) {
           <AnimatePresence initial={false}>
             <MotionPage key={activeView} className="motion-page-content" data-motion-page={activeView}>
               {activeView === "dashboard" && renderDashboard()}
+              {activeView === "desktop" && !legacyDesktopEditorOpen && (
+                <Suspense fallback={<div role="status">正在加载 Orbit Desktop…</div>}>
+                  <OrbitDesktopPage
+                    onOpenLegacyDesktopEditor={() => setLegacyDesktopEditorOpen(true)}
+                    onToast={setToast}
+                    initialTab={orbitDesktopFocusTab}
+                    focusTabSeq={orbitDesktopFocusSeq}
+                  />
+                </Suspense>
+              )}
+              {activeView === "shelf" && (
+                <Suspense fallback={<div role="status">正在打开暂存架…</div>}>
+                  <Shelf startId={shelfId} openTasks={openTasks} refreshTasks={refreshTasks}
+                    workspaces={workspacesFeatureEnabled ? dashboardWorkspaces : []} />
+                </Suspense>
+              )}
+              {activeView === "tasks" && (
+                <Suspense fallback={<div role="status">正在加载任务清单…</div>}>
+                  <TaskList navigation={taskContext.key} tasks={localTasks} error={taskLoadError} reload={refreshTasks}
+                    obsidianEnabled={obsidianFeatureEnabled} noteRevision={todoRevision} openNote={openObsidianTask}
+                    initialWorkspace={taskContext.workspace} initialQuery={taskContext.query}
+                    initialTaskId={taskContext.taskId} onWorkspace={rememberWorkspace}
+                    disabledWorkspaces={workspacesFeatureEnabled ? disabledWorkspaces : []}
+                    inspectWorkspace={id=>{
+                      try { localStorage.setItem("orbitstart.workspaces.editing_id",id); } catch { /* list fallback */ }
+                      setActiveView("workspaces");
+                    }}
+                    unfinished={foldedLaunch?.workspaceId}
+                    reviewLaunch={() => setFoldedLaunchId("")}
+                    onEnd={id => {
+                      rememberWorkspace(id);
+                      if (foldedLaunch?.workspaceId === id)
+                        setActiveLaunch(current => current?.launchId === foldedLaunch.launchId ? null : current);
+                    }}
+                    workspaces={workspacesFeatureEnabled ? dashboardWorkspaces : []}
+                    launching={activeLaunch?.status === "running"} onLaunch={launchWorkspaceFromDashboard} />
+                </Suspense>
+              )}
               {activeView === "trips" && tripsFeatureEnabled && renderTripsPage()}
               {activeView === "obsidian" && obsidianFeatureEnabled && renderObsidianPage()}
+              {activeView === "workspaces" && !isLite && !workspacesFeatureEnabled && (
+                <section className="empty-workspaces surface-panel" aria-label="工作区插件状态">
+                  <Briefcase size={28} />
+                  <h3>{workspacePlugin ? "工作区插件已停用" : "未找到工作区插件"}</h3>
+                  <p>启用后可将应用、文件和网址组合启动，并关联任务清单与桌面布局。停用期间保留本机工作区。</p>
+                  {settings?.safeMode && <p>当前处于安全模式，请在插件管理中检查运行限制。</p>}
+                  {workspacePlugin && !settings?.safeMode &&
+                    <button className="primary-action" disabled={busy} onClick={() => void togglePlugin(workspacePlugin)}>启用工作区插件</button>}
+                  <button className="secondary-action" onClick={() => void openPanelWindow("plugins")}>查看插件管理</button>
+                </section>
+              )}
               {activeView === "workspaces" && workspacesFeatureEnabled && (
-                <Suspense fallback={null}>
-                  <Workspaces pluginHost={pluginHost} items={items} />
+                <Suspense
+                  fallback={(
+                    <div className="lazy-view-fallback" role="status">
+                      <RefreshCcw size={16} className="spin-icon" />
+                      <span>正在加载工作区…</span>
+                    </div>
+                  )}
+                >
+                  <Workspaces pluginHost={pluginHost} items={items} onOpenTasks={openTasks} />
                 </Suspense>
               )}
               {activeView === "settings" && renderSettings()}
@@ -7566,14 +8985,15 @@ export function MainApp({ windowLabel }: MainAppProps) {
           </AnimatePresence>
         </div>
       </section>
+      </>)}
 
-      {dragActive && (
+      {dragActive && activeView !== "desktop" && (
         <section className="drop-overlay" aria-live="polite">
           <div>
             <Download size={28} />
-            <strong>释放以添加资源</strong>
+            <strong>{activeView === "shelf" ? "释放以暂存文件路径" : "释放以添加资源"}</strong>
             <span>
-              {externalDropGroupId
+              {activeView === "shelf" ? "仅保留引用，不会移动文件" : externalDropGroupId
                 ? `将加入「${groups.find((group) => group.id === externalDropGroupId)?.title ?? externalDropGroupId}」标签`
                 : "支持桌面快捷方式、文件、文件夹和脚本"}
             </span>
@@ -7588,7 +9008,16 @@ export function MainApp({ windowLabel }: MainAppProps) {
       <AnimatePresence initial={false}>
         {tripsFeatureEnabled && tripPanelItem && (
           <MotionPresenceLayer key={`trips-${tripPanelItem.id}`}>
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={(
+                <section className="palette-backdrop centered-backdrop" role="status">
+                  <div className="modal-panel lazy-view-fallback" style={{ padding: "28px 36px" }}>
+                    <RefreshCcw size={16} className="spin-icon" />
+                    <span>正在加载 Tips…</span>
+                  </div>
+                </section>
+              )}
+            >
               <TripPanel
                 item={tripPanelItem}
                 highlightTripId={tripPanelHighlightId}
@@ -7637,7 +9066,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 </MotionTooltip>
               )}
             </div>
-            <div className="palette-results">
+            <div
+              className="palette-results"
+              onPointerMove={() => { palettePointerActiveRef.current = true; }}
+              onPointerLeave={() => { palettePointerActiveRef.current = false; }}
+            >
               {paletteCommands.length === 0 && (
                 <div className="palette-empty">
                   <Search size={24} />
@@ -7656,7 +9089,9 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     await result.run();
                     setPaletteOpen(false);
                   }}
-                  onMouseEnter={() => setPaletteSelectedIndex(idx)}
+                  onMouseEnter={() => {
+                    if (palettePointerActiveRef.current) setPaletteSelectedIndex(idx);
+                  }}
                 >
                   <span className="result-icon">
                     <Icon name={result.icon} size={22} />
@@ -7711,7 +9146,11 @@ export function MainApp({ windowLabel }: MainAppProps) {
                 </MotionTooltip>
               )}
             </div>
-            <div className="palette-results">
+            <div
+              className="palette-results"
+              onPointerMove={() => { palettePointerActiveRef.current = true; }}
+              onPointerLeave={() => { palettePointerActiveRef.current = false; }}
+            >
               {commandBarResults.length === 0 && (
                 <div className="palette-empty">
                   <Search size={24} />
@@ -7729,7 +9168,9 @@ export function MainApp({ windowLabel }: MainAppProps) {
                     await result.run();
                     setCommandBarOpen(false);
                   }}
-                  onMouseEnter={() => setCommandBarSelectedIndex(idx)}
+                  onMouseEnter={() => {
+                    if (palettePointerActiveRef.current) setCommandBarSelectedIndex(idx);
+                  }}
                 >
                   <span className="result-icon">
                     <Icon name={result.icon} size={22} />
@@ -7824,35 +9265,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       <AnimatePresence initial={false}>
       {backupOpen && (
         <MotionPresenceLayer key="backup-dialog">
-        <section className="palette-backdrop" role="dialog" aria-modal="true" onClick={(event) => { if (event.target === event.currentTarget) setBackupOpen(false); }}>
-          <div className="modal-panel backup-panel">
-            <div className="modal-head">
-              <div>
-                <p className="eyebrow">Backup</p>
-                <h2>JSON 导入导出</h2>
-              </div>
-              <button className="icon-action" onClick={() => setBackupOpen(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            {backupPath && <p className="backup-path">上次导出：{backupPath}</p>}
-            <textarea
-              value={backupJson}
-              onChange={(event) => setBackupJson(event.target.value)}
-              placeholder="点击导出生成 JSON，或在这里粘贴要导入的 OrbitStart JSON。"
-            />
-            <div className="modal-actions">
-              <button className="secondary-action" onClick={runExport} disabled={busy}>
-                <Download size={18} />
-                导出
-              </button>
-              <button className="primary-action" onClick={runImport} disabled={busy}>
-                <Upload size={18} />
-                导入
-              </button>
-            </div>
-          </div>
-        </section>
+          {renderBackupDialog()}
         </MotionPresenceLayer>
       )}
       </AnimatePresence>
@@ -7898,7 +9311,7 @@ export function MainApp({ windowLabel }: MainAppProps) {
       </AnimatePresence>
       </main>
       <AnimatePresence initial={false}>
-      {activeLaunch && (
+      {activeLaunch && !foldedLaunch && !editor && (
         <MotionPresenceLayer key={activeLaunch.workspaceId ?? activeLaunch.workspaceName} kind="fade">
         <div
           className="workspace-launch-progress-overlay"
@@ -7959,12 +9372,39 @@ export function MainApp({ windowLabel }: MainAppProps) {
               <MotionStatusSwap
                 statusKey={`${activeLaunchVisualState}:${activeLaunch.currentStepIndex}:${activeLaunch.currentStepTitle}`}
               >
-                {activeLaunch.errorMessage ||
+                {activeLaunch.failures?.length ? activeLaunch.retryable ? "只需重试未完成的步骤" : "请检查失败的步骤" : activeLaunch.errorMessage ||
                   activeLaunch.currentStepTitle ||
                   "正在准备工作区"}
               </MotionStatusSwap>
             </div>
+            {!!activeLaunch.failures?.length && <div className="launch-failures">
+              {activeLaunch.failures.map((failure, i) => {
+                const resource = failure.itemId && itemById.get(failure.itemId);
+                const missing = /Windows 错误代码[：:]\s*[23]\b/.test(failure.message);
+                return <div key={i}><strong>{failure.title}</strong>　{missing ? "找不到文件或目录" : failure.message}
+                  {resource && missing && <button type="button" className="link-repair" disabled={busy}
+                    onClick={()=>setEditor({mode:"edit",item:resource,input:inputFromItem(resource)})}>检查路径 <Jump size={13}/></button>}
+                </div>;
+              })}
+              {activeLaunch.failedStepCount > activeLaunch.failures.length && <small>其余失败步骤可在工作区历史日志中查看。</small>}
+            </div>}
+            {!!activeLaunch.reusedSteps && <small>已跳过上次成功的 {activeLaunch.reusedSteps} 个步骤。</small>}
+            {activeLaunch.retryable && activeLaunch.retryHasScripts && retryConfirmed === activeLaunch.launchId &&
+              <small role="alert">未完成步骤包含脚本。失败的脚本可能已执行部分操作，请核对后再继续。</small>}
             <div className="launch-panel-actions">
+              {activeLaunch.result === "error" && activeLaunch.retryable && workspacesFeatureEnabled &&
+                <button type="button" className="secondary-action compact-action" disabled={retryPending}
+                  title="返回关联任务，本次启动的未完成项可稍后查看" onClick={() => {
+                    setRetryConfirmed("");
+                    setFoldedLaunchId(activeLaunch.launchId);
+                    openTasks(activeLaunch.workspaceId);
+                  }}>先处理任务</button>}
+              {activeLaunch.retryable && workspacesFeatureEnabled &&
+                <button type="button" className="primary-action compact-action" disabled={retryPending}
+                  data-workspace-launch-action="retry" onClick={() => void retryWorkspaceLaunch()}>
+                  {retryConfirmed === activeLaunch.launchId ? "确认重试含脚本的步骤" :
+                    `重试未完成的 ${activeLaunch.totalSteps - activeLaunch.completedStepIds.length} 项`}
+                </button>}
               <button
                 type="button"
                 className="secondary-action compact-action"
@@ -8167,11 +9607,12 @@ export function MainApp({ windowLabel }: MainAppProps) {
       </MotionDialog>
       <AnimatePresence initial={false}>
         {contextMenu && (
-          <MotionPresenceLayer key={`${contextMenu.kind}-${contextMenu.x}-${contextMenu.y}`} kind="context">
+          <MotionPresenceLayer key={`context-${contextMenuOpenIdRef.current}`} kind="context">
             {renderContextMenu()}
           </MotionPresenceLayer>
         )}
       </AnimatePresence>
+      <ToastViewport toasts={floatingToasts} onDismiss={dismissFloatingToast} />
       </>
     </MotionProvider>
   );

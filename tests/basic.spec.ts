@@ -10,7 +10,7 @@ test.use({
     cookies: [],
     origins: [
       {
-        origin: 'http://127.0.0.1:1422',
+        origin: process.env.ORBITSTART_E2E_BASE_URL ?? 'http://127.0.0.1:1422',
         localStorage: [
           {
             name: 'orbitstart_onboarding_v1',

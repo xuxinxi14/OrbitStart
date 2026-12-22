@@ -1,0 +1,512 @@
+/* ==========================================
+   CREATIVE MODE THEME (NEO-BRUTALIST STYLE)
+   ========================================== */
+
+/* 1. Typography Overrides */
+
+:root[data-theme="creative-mode"] h1,
+:root[data-theme="creative-mode"] h2,
+:root[data-theme="creative-mode"] h3,
+:root[data-theme="creative-mode"] .topbar h1,
+:root[data-theme="creative-mode"] .setting-card h2,
+:root[data-theme="creative-mode"] .panel-card h2,
+:root[data-theme="creative-mode"] .modal-head h2 {
+  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.02em !important;
+  font-weight: 900 !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] .kpi-card strong {
+  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
+  font-weight: 900 !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] body,
+:root[data-theme="creative-mode"] button,
+:root[data-theme="creative-mode"] input,
+:root[data-theme="creative-mode"] select,
+:root[data-theme="creative-mode"] textarea {
+  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
+}
+
+:root[data-theme="creative-mode"] .brand-mark strong,
+:root[data-theme="creative-mode"] .brand-mark span {
+  font-family: var(--font-body), Inter, sans-serif !important;
+}
+
+:root[data-theme="creative-mode"] .eyebrow {
+  color: var(--accent-3) !important;
+  font-family: var(--font-mono), monospace !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+}
+
+/* 2. Global Containers & Cards (Borders & Shadows) */
+
+:root[data-theme="creative-mode"] .sidebar {
+  background: var(--bg) !important;
+  border-right: 2px solid var(--line) !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="creative-mode"] .kpi-card,
+:root[data-theme="creative-mode"] .surface-panel,
+:root[data-theme="creative-mode"] .setting-card,
+:root[data-theme="creative-mode"] .panel-card,
+:root[data-theme="creative-mode"] .status-card,
+:root[data-theme="creative-mode"] .settings-menu,
+:root[data-theme="creative-mode"] .about-stats span,
+:root[data-theme="creative-mode"] .demo-box,
+:root[data-theme="creative-mode"] .resource-row,
+:root[data-theme="creative-mode"] .toast-line,
+:root[data-theme="creative-mode"] .batch-toolbar {
+  border: 2px solid var(--line) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+  background: var(--surface) !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .mini-panel {
+  background: var(--surface) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .mini-panel strong {
+  color: var(--accent-3) !important;
+  font-family: var(--font-mono), monospace !important;
+}
+
+/* 3. Interactive Cards Hover & Tactile Press */
+
+:root[data-theme="creative-mode"] .resource-row:hover:not(.placeholder):not(.dragging) {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 6px 6px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .resource-row:active {
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .resource-row.selected {
+  border-color: var(--accent-3) !important;
+  background: var(--surface-soft) !important;
+}
+
+/* 4. Action Buttons & Input Elements */
+
+:root[data-theme="creative-mode"] .primary-action {
+  background: var(--accent-2) !important; /* Pink */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  text-shadow: none !important;
+  background-image: none !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .primary-action:hover {
+  background: var(--accent-2) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="creative-mode"] .primary-action:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .secondary-action,
+:root[data-theme="creative-mode"] .wide-command {
+  background: var(--surface) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .secondary-action:hover,
+:root[data-theme="creative-mode"] .wide-command:hover {
+  background: var(--surface-soft) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] .secondary-action:active,
+:root[data-theme="creative-mode"] .wide-command:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .danger-action {
+  background: var(--danger) !important; /* Orange/Red */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .danger-action:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button {
+  background: var(--surface) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  font-weight: 700 !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button:hover {
+  background: var(--surface-soft) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button.on {
+  background: var(--accent) !important; /* Green */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button.on:hover {
+  background: var(--accent) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="creative-mode"] .switch-button.on:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+/* 5. Navigation Rails, Group Tabs & Menu Buttons */
+
+:root[data-theme="creative-mode"] .group-tabs button,
+:root[data-theme="creative-mode"] .add-group-tab-pinned {
+  background: var(--surface) !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  margin-right: 8px !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .add-group-tab-pinned {
+  margin-right: 0 !important;
+}
+
+:root[data-theme="creative-mode"] .group-tabs button:hover:not(.selected),
+:root[data-theme="creative-mode"] .add-group-tab-pinned:hover {
+  background: var(--surface-soft) !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .group-tabs button.selected {
+  background: var(--accent-2) !important; /* Pink */
+  color: #ffffff !important;
+  border-color: var(--line) !important;
+  box-shadow: none !important;
+  transform: translate(2px, 2px) !important;
+}
+
+:root[data-theme="creative-mode"] .settings-menu button.active {
+  background: var(--accent) !important; /* Green */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="creative-mode"] .rail-button.active {
+  background: var(--accent) !important; /* Green */
+  border: 2px solid var(--line) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="creative-mode"] .rail-button:hover,
+:root[data-theme="creative-mode"] .settings-menu button:hover {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+  border: 2px solid var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .window-controls button:hover {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+}
+
+/* 6. Inputs & Search Fields */
+
+:root[data-theme="creative-mode"] .setting-list input,
+:root[data-theme="creative-mode"] .setting-list select,
+:root[data-theme="creative-mode"] .form-grid input,
+:root[data-theme="creative-mode"] .form-grid select,
+:root[data-theme="creative-mode"] .form-grid textarea,
+:root[data-theme="creative-mode"] .backup-panel textarea,
+:root[data-theme="creative-mode"] .dialog-body input,
+:root[data-theme="creative-mode"] .dialog-body select {
+  border: 2px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="creative-mode"] .search-shell {
+  border: 2px solid var(--line) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="creative-mode"] .search-shell:focus-within {
+  border-color: var(--line-focus) !important; /* Orange */
+}
+
+:root[data-theme="creative-mode"] kbd {
+  background: var(--surface-soft) !important;
+  border: 2px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] input:focus-visible,
+:root[data-theme="creative-mode"] select:focus-visible,
+:root[data-theme="creative-mode"] textarea:focus-visible {
+  outline: 2px solid var(--line-focus) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+
+:root[data-theme="creative-mode"] option {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+}
+
+/* 7. Brand Orbit, Icons & Utilities */
+
+:root[data-theme="creative-mode"] .brand-orbit {
+  background: var(--surface) !important;
+  border: 2px solid var(--line) !important;
+  color: var(--accent-3) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .resource-icon,
+:root[data-theme="creative-mode"] .result-icon,
+:root[data-theme="creative-mode"] .status-icon {
+  background: var(--surface-soft) !important;
+  background-image: none !important;
+  border: 2px solid var(--line) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="creative-mode"] .path-list code {
+  background: var(--surface-soft) !important;
+  border: 2px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+/* 8. Purge local-galaxy decoration assets completely */
+
+:root[data-theme="creative-mode"] .topbar::after,
+:root[data-theme="creative-mode"] .search-shell::before,
+:root[data-theme="creative-mode"] .group-tabs button.selected::before,
+:root[data-theme="creative-mode"] .primary-action::after,
+:root[data-theme="creative-mode"] .status-card::after,
+:root[data-theme="creative-mode"] .settings-menu::after,
+:root[data-theme="creative-mode"] .logs-panel::before,
+:root[data-theme="creative-mode"] .resource-panel::after,
+:root[data-theme="creative-mode"] .setting-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* ==========================================
+   CREATIVE MODE RED/GREEN & SPACING ENHANCEMENTS
+   ========================================== */
+
+/* Spacing between "详情" and "停用/启用" switch button */
+
+:root[data-theme="creative-mode"] .switch-button {
+  margin-left: 12px !important;
+}
+
+/* Settings Modal Overrides */
+
+:root[data-theme="creative-mode"] .settings-modal-panel {
+  border: 2px solid var(--line) !important;
+  box-shadow: var(--shadow-elevated) !important;
+  background: var(--bg) !important;
+  border-radius: var(--radius) !important;
+}
+
+/* Red/Green Scrollbar Styling */
+
+:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb {
+  background: var(--accent) !important; /* Green scrollbar */
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-2) !important; /* Pink scrollbar on hover */
+}
+
+/* KPI Card Number Color Rotation */
+
+:root[data-theme="creative-mode"] .kpi-grid > :nth-child(1) strong {
+  color: var(--accent-2) !important; /* Pink/Red for total resources */
+}
+
+:root[data-theme="creative-mode"] .kpi-grid > :nth-child(2) strong {
+  color: var(--accent) !important; /* Green for enabled plugins */
+}
+
+:root[data-theme="creative-mode"] .kpi-grid > :nth-child(3) strong {
+  color: var(--accent-3) !important; /* Orange/Red for logs/warnings */
+}
+
+:root[data-theme="creative-mode"] .kpi-grid > :nth-child(4) strong {
+  color: var(--warning) !important; /* Yellow for others */
+}
+
+/* Brand logo and text color adjustments */
+
+:root[data-theme="creative-mode"] .brand-orbit {
+  background: var(--accent-2) !important; /* Pink background for logo */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="creative-mode"] .brand-mark span {
+  color: var(--accent) !important; /* Green subtitle "Desktop" */
+  font-weight: 800 !important;
+}
+
+/* Favorite stars color in main interface */
+
+:root[data-theme="creative-mode"] .favorite-action.is-favorite {
+  color: var(--accent-2) !important; /* Pink favorite star */
+}
+
+/* Hovering resource icons triggers pink background micro-animation */
+
+:root[data-theme="creative-mode"] .resource-row:hover .resource-icon {
+  background: var(--accent-2) !important; /* Pink */
+  color: #ffffff !important;
+  border-color: var(--line) !important;
+}
+
+/* Creative Mode Card hover state color change */
+
+:root[data-theme="creative-mode"] .resource-row:hover:not(.placeholder):not(.dragging) {
+  background: #f7f0d5 !important;
+}
+
+/* Creative Mode action buttons hover states */
+
+:root[data-theme="creative-mode"] .tile-actions:not(.tile-actions-simple) button {
+  border-right: 2px solid var(--line) !important;
+  color: var(--line) !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions:not(.tile-actions-simple) button:last-child {
+  border-right-color: transparent !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions button:hover {
+  color: #ffffff !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions .dock-action:hover {
+  background: var(--teal, var(--accent)) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions .trip-action:hover {
+  background: var(--accent-2) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions .favorite-action:hover {
+  background: var(--warning) !important; /* Yellow for favorite */
+  color: #000000 !important;
+}
+
+:root[data-theme="creative-mode"] .tile-actions .edit-action:hover {
+  background: var(--accent) !important; /* Green for edit */
+}
+
+:root[data-theme="creative-mode"] .tile-actions .delete-action:hover {
+  background: var(--danger) !important; /* Red/Orange for delete */
+}
+
+/* 2. Creative Mode 主题右键菜单 */
+
+:root[data-theme="creative-mode"] .context-menu {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-theme="creative-mode"] .context-menu button {
+  color: var(--text) !important;
+  font-family: var(--font-body), Inter, sans-serif !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="creative-mode"] .context-menu button:hover:not(:disabled) {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="creative-mode"] .context-menu button:disabled {
+  color: var(--muted) !important;
+  opacity: 0.55 !important;
+}
+
+:root[data-theme="creative-mode"] .context-menu .context-separator {
+  background: var(--line) !important;
+  height: 2px !important;
+  margin: 4px 0 !important;
+}

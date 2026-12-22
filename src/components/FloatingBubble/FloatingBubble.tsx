@@ -149,6 +149,8 @@ interface BubbleDragState {
   hasMoved: boolean;
   positionSequence: number;
   latestMovePromise: Promise<void> | null;
+  moveRafId: number | null;
+  cursorInFlight: boolean;
 }
 
 const BUBBLE_EDGE_MARGIN_LOGICAL = 4;
@@ -176,8 +178,27 @@ function clampNumber(value: number, min: number, max: number) {
 function monitorPhysicalBounds(monitor: {
   position: { x: number; y: number };
   size: { width: number; height: number };
+  workArea?: {
+    position: { x: number; y: number };
+    size: { width: number; height: number };
+  };
   scaleFactor: number;
 }) {
+  const area = monitor.workArea;
+  if (
+    area &&
+    Number.isFinite(area.position?.x) &&
+    Number.isFinite(area.position?.y) &&
+    area.size?.width > 0 &&
+    area.size?.height > 0
+  ) {
+    return {
+      x: area.position.x,
+      y: area.position.y,
+      width: area.size.width,
+      height: area.size.height,
+    };
+  }
   return {
     x: monitor.position.x,
     y: monitor.position.y,
@@ -310,6 +331,7 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
   const { effectiveMode, isWindowVisible } = useBubbleMotionPolicy(settings);
 
   const [isMainBubbleHovered, setIsMainBubbleHovered] = useState(false);
+  const [isMenuHovered, setIsMenuHovered] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [align, setAlign] = useState<"left" | "right">("right");
@@ -356,6 +378,7 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
     bubbleHoveredRef.current = false;
     menuHoveredRef.current = false;
     setIsMainBubbleHovered(false);
+    setIsMenuHovered(false);
     setIsPressed(false);
     setIsDragging(false);
 
@@ -388,6 +411,7 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
 
     listen<string>("orbit://bubble-menu-hover", (event) => {
       menuHoveredRef.current = event.payload === "enter";
+      setIsMenuHovered(menuHoveredRef.current);
       if (menuHoveredRef.current) {
         clearTimer(hideMenuTimerRef);
         void invoke("cancel_hide_bubble_menu_window").catch(() => undefined);
@@ -490,16 +514,13 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
     if (!hasTauriRuntime()) return;
     const preventDefault = (e: MouseEvent) => e.preventDefault();
     window.addEventListener("contextmenu", preventDefault);
-    void invoke("refresh_bubble_native_window").catch((error) => {
-      void logBubbleError(`refresh_bubble_native_window failed: ${String(error)}`);
-    });
-    const refreshTimer = window.setTimeout(() => {
-      void invoke("refresh_bubble_native_window").catch(() => undefined);
-    }, 250);
 
     let unlistenReset: (() => void) | undefined;
     listen<{ x?: number; y?: number }>("orbit://bubble-reset-position", (event) => {
       positionAnimatorRef.current?.cancelAnimation();
+      if (dragRef.current?.moveRafId !== null && dragRef.current?.moveRafId !== undefined) {
+        window.cancelAnimationFrame(dragRef.current.moveRafId);
+      }
       dragRef.current = null;
       setIsPressed(false);
       setIsDragging(false);
@@ -516,8 +537,10 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
     return () => {
       clearTimer(showMenuTimerRef);
       clearTimer(hideMenuTimerRef);
+      if (dragRef.current?.moveRafId !== null && dragRef.current?.moveRafId !== undefined) {
+        window.cancelAnimationFrame(dragRef.current.moveRafId);
+      }
       void invoke("hide_bubble_menu_window", { reason: "bubble-unmount" }).catch(() => undefined);
-      window.clearTimeout(refreshTimer);
       window.removeEventListener("contextmenu", preventDefault);
       unlistenReset?.();
     };
@@ -578,18 +601,14 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
 
   const handlePointerDown = async (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (e.button === 2) {
-      bubbleHoveredRef.current = true;
-      setIsMainBubbleHovered(true);
-      showMenuNow();
-      return;
-    }
     if (e.button !== 0) return;
     getPositionAnimator().cancelAnimation();
     e.currentTarget.setPointerCapture(e.pointerId);
     clearTimer(showMenuTimerRef);
     bubbleHoveredRef.current = false;
+    menuHoveredRef.current = false;
     setIsMainBubbleHovered(false);
+    setIsMenuHovered(false);
     setIsPressed(true);
     setIsDragging(false);
     void invoke("hide_bubble_menu_window", { reason: "drag-start" }).catch(() => undefined);
@@ -605,11 +624,12 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
       hasMoved: false,
       positionSequence: 0,
       latestMovePromise: null,
+      moveRafId: null,
+      cursorInFlight: false,
     };
     dragRef.current = dragState;
     try {
-      const startPos = await appWin.outerPosition();
-      const startCursor = await cursorPosition();
+      const [startPos, startCursor] = await Promise.all([appWin.outerPosition(), cursorPosition()]);
       if (dragRef.current === dragState && dragState.isDragging) {
         dragState.startScreenX = startCursor.x;
         dragState.startScreenY = startCursor.y;
@@ -628,14 +648,9 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) {
-      markBubbleHovered();
-      return;
-    }
-    if (!drag.isDragging || drag.pointerId !== e.pointerId) return;
-
+  const sampleDragPosition = (drag: BubbleDragState) => {
+    if (dragRef.current !== drag || !drag.isDragging || drag.cursorInFlight) return;
+    drag.cursorInFlight = true;
     const sequence = ++drag.positionSequence;
     const movePromise = cursorPosition()
       .then((currentCursor) => {
@@ -660,23 +675,36 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
       })
       .catch((error) => {
         void logBubbleError(`bubble pointer move failed: ${String(error)}`);
+      })
+      .finally(() => {
+        drag.cursorInFlight = false;
       });
     drag.latestMovePromise = movePromise;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) {
+      markBubbleHovered();
+      return;
+    }
+    if (!drag.isDragging || drag.pointerId !== e.pointerId) return;
+    if (drag.moveRafId !== null) return;
+    drag.moveRafId = window.requestAnimationFrame(() => {
+      drag.moveRafId = null;
+      sampleDragPosition(drag);
+    });
   };
 
   const handlePointerUp = async (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     setIsPressed(false);
-    if (!drag) {
-      if (e.button === 2) {
-        e.preventDefault();
-        bubbleHoveredRef.current = true;
-        setIsMainBubbleHovered(true);
-        showMenuNow();
-      }
-      return;
-    }
+    if (!drag) return;
     if (drag.pointerId !== e.pointerId) return;
+    if (drag.moveRafId !== null) {
+      window.cancelAnimationFrame(drag.moveRafId);
+      drag.moveRafId = null;
+    }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -690,40 +718,48 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
 
     if (drag.hasMoved) {
       try {
-        const monitor = await currentMonitor();
+        const pos = await appWin.outerPosition();
+        if (dragRef.current !== drag) return;
+        const fallbackMonitor = await currentMonitor();
+        if (dragRef.current !== drag) return;
+        const outerSize = await getBubbleOuterSize(appWin, sizeValue, fallbackMonitor);
+        if (dragRef.current !== drag) return;
+        const monitor = await pickMonitorForBubblePosition(pos.x, pos.y, outerSize.width, outerSize.height);
         if (dragRef.current !== drag) return;
         if (monitor) {
-          const pos = await appWin.outerPosition();
-          if (dragRef.current !== drag) return;
-          const outerSize = await getBubbleOuterSize(appWin, sizeValue, monitor);
-          if (dragRef.current !== drag) return;
           const bounds = monitorPhysicalBounds(monitor);
           const visualDiameter = bubbleVisualDiameter(sizeValue, monitor);
           const centerX = pos.x + outerSize.width / 2;
           const monitorCenterX = bounds.x + bounds.width / 2;
           const isLeft = centerX < monitorCenterX;
 
-          const rawX = bubbleEdgeX(isLeft ? "left" : "right", outerSize.width, visualDiameter, monitor);
-          const rawY = pos.y;
-          const next = clampBubbleToMonitor(rawX, rawY, outerSize.width, outerSize.height, monitor, visualDiameter);
+          const freeClamped = clampBubbleToMonitor(pos.x, pos.y, outerSize.width, outerSize.height, monitor, visualDiameter);
+          const target = snapToEdge
+            ? clampBubbleToMonitor(
+                bubbleEdgeX(isLeft ? "left" : "right", outerSize.width, visualDiameter, monitor),
+                pos.y,
+                outerSize.width,
+                outerSize.height,
+                monitor,
+                visualDiameter
+              )
+            : freeClamped;
 
-          if (snapToEdge) {
+          if (snapToEdge || target.x !== pos.x || target.y !== pos.y) {
             const snapCompleted = await getPositionAnimator().animate(
               appWin,
               pos.x,
               pos.y,
-              next.x,
-              next.y,
+              target.x,
+              target.y,
               isWindowVisibleRef.current ? snapDurationForMode(effectiveMode) : 0
             );
             if (!snapCompleted || dragRef.current !== drag) return;
           }
 
-          const savedX = snapToEdge ? next.x : pos.x;
-          const savedY = snapToEdge ? next.y : pos.y;
-          setAlign(next.align);
-          localStorage.setItem("orbitstart_bubble_align", next.align);
-          localStorage.setItem("orbitstart_bubble_position", JSON.stringify({ x: savedX, y: savedY }));
+          setAlign(target.align);
+          localStorage.setItem("orbitstart_bubble_align", target.align);
+          localStorage.setItem("orbitstart_bubble_position", JSON.stringify({ x: target.x, y: target.y }));
         }
       } catch (error) {
         void logBubbleError(`bubble snap failed: ${String(error)}`);
@@ -746,6 +782,10 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
+    if (drag.moveRafId !== null) {
+      window.cancelAnimationFrame(drag.moveRafId);
+      drag.moveRafId = null;
+    }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -770,20 +810,13 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    bubbleHoveredRef.current = true;
+    setIsMainBubbleHovered(true);
     showMenuNow();
   };
 
   const handleMouseMove = () => {
     markBubbleHovered();
-  };
-
-  const handleMouseUp = (e: React.MouseEvent) => {
-    if (e.button === 2) {
-      e.preventDefault();
-      bubbleHoveredRef.current = true;
-      setIsMainBubbleHovered(true);
-      showMenuNow();
-    }
   };
 
   return (
@@ -796,7 +829,7 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
         <div
           className={[
             "main-bubble",
-            isMainBubbleHovered ? "hovered" : "",
+            isMainBubbleHovered || isMenuHovered ? "hovered" : "",
             isPressed && !isDragging ? "pressed" : "",
             isDragging ? "dragging" : "",
           ].filter(Boolean).join(" ")}
@@ -807,12 +840,12 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
           onPointerEnter={handlePointerEnter}
           onPointerLeave={handlePointerLeave}
           onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
         >
           <img
             src={normalImg}
             alt="OrbitStart"
             className="bubble-img bubble-img-normal"
+            decoding="async"
             draggable={false}
           />
           <img
@@ -820,6 +853,7 @@ export function FloatingBubble({ settings }: FloatingBubbleProps) {
             alt=""
             aria-hidden="true"
             className="bubble-img bubble-img-hover"
+            decoding="async"
             draggable={false}
           />
         </div>
@@ -837,9 +871,10 @@ const menuActions = [
 ] as const;
 
 export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
-  const opacityValue = settings?.bubbleOpacity ?? 1.0;
+  const configuredOpacity = settings?.bubbleOpacity ?? 1.0;
   const { effectiveMode, isWindowVisible } = useBubbleMotionPolicy(settings);
-  const [hoveredAction, setHoveredAction] = useState<string | null>(null);
+  const [previewOpacity, setPreviewOpacity] = useState(configuredOpacity);
+  const [menuAlign, setMenuAlign] = useState<BubbleAlign>("right");
   const [menuPhase, setMenuPhase] = useState<"visible" | "exiting">("visible");
   const [presentationRevision, setPresentationRevision] = useState(0);
   const [actionPending, setActionPending] = useState(false);
@@ -850,6 +885,10 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
 
   const normalActionImg = "/design/小悬浮球(无光晕).png";
   const hoverActionImg = "/design/小悬浮球(有光晕).png";
+
+  useEffect(() => {
+    setPreviewOpacity(configuredOpacity);
+  }, [configuredOpacity]);
 
   const clearExitTimer = () => {
     const pending = exitRequestRef.current;
@@ -885,9 +924,7 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
       actionPendingRef.current = true;
       setActionPending(true);
     }
-    setHoveredAction(null);
     setMenuPhase("exiting");
-    setPresentationRevision((revision) => revision + 1);
 
     const duration = bubbleMenuExitDuration(effectiveModeRef.current);
     if (duration === 0) {
@@ -904,7 +941,9 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
     clearExitTimer();
     exitRequestRef.current = null;
     setMenuPhase("visible");
-    setPresentationRevision((revision) => revision + 1);
+    if (forceEntrance) {
+      setPresentationRevision((revision) => revision + 1);
+    }
   };
 
   useEffect(() => {
@@ -924,6 +963,8 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
     let disposed = false;
     let unlistenHideRequest: (() => void) | undefined;
     let unlistenVisibility: (() => void) | undefined;
+    let unlistenAlign: (() => void) | undefined;
+    let unlistenOpacity: (() => void) | undefined;
     const windowLabel = hasTauriRuntime() ? getCurrentWindow().label : "";
 
     if (hasTauriRuntime()) {
@@ -940,7 +981,6 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
           if (!nextVisible) {
             clearExitTimer();
             exitRequestRef.current = null;
-            setHoveredAction(null);
             setMenuPhase("visible");
             actionPendingRef.current = false;
             setActionPending(false);
@@ -950,16 +990,29 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
           if (!wasVisible) {
             cancelLocalMenuExit(true);
           } else if (payload.reason === "hide-cancelled") {
-            cancelLocalMenuExit();
+            cancelLocalMenuExit(false);
           }
         }),
-      ]).then(([hideRequestDisposer, visibilityDisposer]) => {
+        listen<string>("orbit://bubble-menu-align", (event) => {
+          setMenuAlign(event.payload === "left" ? "left" : "right");
+        }),
+        listen<number>("orbit://bubble-opacity-preview", (event) => {
+          const value = Number(event.payload);
+          if (Number.isFinite(value)) {
+            setPreviewOpacity(Math.max(0.1, Math.min(1, value)));
+          }
+        }),
+      ]).then(([hideRequestDisposer, visibilityDisposer, alignDisposer, opacityDisposer]) => {
         if (disposed) {
           hideRequestDisposer();
           visibilityDisposer();
+          alignDisposer();
+          opacityDisposer();
         } else {
           unlistenHideRequest = hideRequestDisposer;
           unlistenVisibility = visibilityDisposer;
+          unlistenAlign = alignDisposer;
+          unlistenOpacity = opacityDisposer;
         }
       }).catch((error) => {
         console.error("Failed to listen for floating bubble menu transitions", error);
@@ -971,6 +1024,8 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
       clearExitTimer();
       unlistenHideRequest?.();
       unlistenVisibility?.();
+      unlistenAlign?.();
+      unlistenOpacity?.();
       void emit("orbit://bubble-menu-hover", "leave").catch(() => undefined);
     };
   }, []);
@@ -979,7 +1034,6 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
     if (isWindowVisible) return;
     clearExitTimer();
     exitRequestRef.current = null;
-    setHoveredAction(null);
     setMenuPhase("visible");
     actionPendingRef.current = false;
     setActionPending(false);
@@ -987,16 +1041,14 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
   }, [isWindowVisible]);
 
   const handleMouseEnter = () => {
-    if (!isWindowVisible) return;
     if (!actionPendingRef.current) {
-      cancelLocalMenuExit();
+      cancelLocalMenuExit(false);
       void invoke<boolean>("cancel_hide_bubble_menu_window").catch(() => undefined);
     }
     void emit("orbit://bubble-menu-hover", "enter").catch(() => undefined);
   };
 
   const handleMouseLeave = () => {
-    setHoveredAction(null);
     void emit("orbit://bubble-menu-hover", "leave").catch(() => undefined);
   };
 
@@ -1024,7 +1076,8 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
     <div
       key={presentationRevision}
       className={`bubble-menu-shell ${menuPhase === "exiting" ? "is-exiting" : "is-visible"}`}
-      style={{ "--bubble-menu-opacity": opacityValue } as React.CSSProperties}
+      data-align={menuAlign}
+      style={{ "--bubble-menu-opacity": previewOpacity } as React.CSSProperties}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onContextMenu={(event) => event.preventDefault()}
@@ -1043,8 +1096,6 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
             className="bubble-menu-action"
             aria-label={action.label}
             disabled={actionPending}
-            onPointerEnter={() => setHoveredAction(action.id)}
-            onPointerLeave={() => setHoveredAction((current) => current === action.id ? null : current)}
             onClick={() => void handleAction(action.id)}
           >
             <img
@@ -1052,6 +1103,7 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
               alt=""
               aria-hidden="true"
               className="bubble-menu-action-bg bubble-menu-action-bg-normal"
+              decoding="async"
               draggable={false}
             />
             <img
@@ -1059,6 +1111,7 @@ export function FloatingBubbleMenu({ settings }: FloatingBubbleProps) {
               alt=""
               aria-hidden="true"
               className="bubble-menu-action-bg bubble-menu-action-bg-hover"
+              decoding="async"
               draggable={false}
             />
             <Icon size={18} />

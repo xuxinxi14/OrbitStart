@@ -2,6 +2,7 @@ import { isEditableElement } from "./contextMenu";
 
 interface KeyboardShortcutOptions {
   closeTransientUi: () => void;
+  onEscape?: (event: KeyboardEvent) => boolean;
   openCommandPalette: () => void;
   refreshResources: () => void | Promise<void>;
 }
@@ -21,6 +22,12 @@ export function installKeyboardShortcuts(options: KeyboardShortcutOptions) {
     const modified = isModified(event);
 
     if (key === "escape") {
+      if (options.onEscape) {
+        if (options.onEscape(event)) {
+          stopBrowserShortcut(event);
+        }
+        return;
+      }
       stopBrowserShortcut(event);
       options.closeTransientUi();
       return;

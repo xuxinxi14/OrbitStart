@@ -1,0 +1,813 @@
+/* ==========================================
+   PEOPLE'S PLATFORM THEME (ACTIVE POSTER STYLE)
+   ========================================== */
+
+/* 1. Typography Overrides */
+
+:root[data-theme="ink-blue"] h1,
+:root[data-theme="ink-blue"] h2,
+:root[data-theme="ink-blue"] h3,
+:root[data-theme="ink-blue"] .setting-card h2,
+:root[data-theme="ink-blue"] .panel-card h2,
+:root[data-theme="ink-blue"] .modal-head h2 {
+  font-family: var(--font-title), "Alfa Slab One", Impact, sans-serif !important;
+  font-weight: 900 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: 2px 2px 0 var(--accent-2) !important; /* Red offset shadow */
+  color: var(--accent) !important; /* Orange text */
+}
+
+:root[data-theme="ink-blue"] .window-titlebar {
+  background: var(--bg) !important;
+  border-bottom: 2px solid var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .window-brand,
+:root[data-theme="ink-blue"] .window-brand span {
+  color: var(--line) !important;
+  font-weight: 700 !important;
+}
+
+:root[data-theme="ink-blue"] .topbar {
+  background: var(--bg-deep) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: var(--shadow-card) !important;
+  padding: var(--space-3) var(--space-4) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .topbar h1 {
+  color: var(--accent-3) !important; /* Royal Blue on Cream topbar */
+  text-shadow: 2px 2px 0 var(--accent) !important; /* Orange shadow */
+}
+
+:root[data-theme="ink-blue"] .topbar .title-subtitle {
+  color: var(--soft) !important;
+}
+
+:root[data-theme="ink-blue"] .topbar .icon-action {
+  color: var(--line) !important;
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .topbar .icon-action:hover {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .kpi-card strong {
+  font-family: var(--font-title), "Alfa Slab One", Impact, sans-serif !important;
+  font-weight: 900 !important;
+  text-shadow: 2px 2px 0 var(--accent-2) !important;
+  color: var(--accent) !important;
+}
+
+:root[data-theme="ink-blue"] body,
+:root[data-theme="ink-blue"] button,
+:root[data-theme="ink-blue"] input,
+:root[data-theme="ink-blue"] select,
+:root[data-theme="ink-blue"] textarea {
+  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
+}
+
+:root[data-theme="ink-blue"] .brand-mark strong,
+:root[data-theme="ink-blue"] .brand-mark span {
+  font-family: var(--font-body), Inter, sans-serif !important;
+}
+
+:root[data-theme="ink-blue"] .eyebrow {
+  font-family: var(--font-title), "Microsoft YaHei UI", sans-serif !important;
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+  color: var(--accent) !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  margin-bottom: 2px !important;
+}
+
+/* 2. Containers & Cards (Borders & Shadows) */
+
+:root[data-theme="ink-blue"] .sidebar {
+  background: var(--bg-deep) !important; /* Cream */
+  border-right: 2px solid var(--line) !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="ink-blue"] .sidebar .rail-button,
+:root[data-theme="ink-blue"] .sidebar .icon-action,
+:root[data-theme="ink-blue"] .sidebar button {
+  color: var(--line) !important; /* Dark charcoal icons & text */
+}
+
+:root[data-theme="ink-blue"] .sidebar .rail-button.active {
+  color: #ffffff !important;
+}
+
+/* Base layouts (Cream background) */
+
+:root[data-theme="ink-blue"] .surface-panel,
+:root[data-theme="ink-blue"] .settings-modal-panel,
+:root[data-theme="ink-blue"] .settings-menu {
+  border: 2px solid var(--line) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+  background: var(--bg-deep) !important; /* Cream */
+  color: var(--line) !important; /* Charcoal text */
+}
+
+/* Ensure settings modal wrapper is centered with cream base */
+
+:root[data-theme="ink-blue"] .settings-modal-panel {
+  background: var(--bg) !important;
+  box-shadow: var(--shadow-elevated) !important;
+}
+
+/* Titles inside cream containers (Royal Blue with orange text shadow) */
+
+:root[data-theme="ink-blue"] .surface-panel h2,
+:root[data-theme="ink-blue"] .settings-modal-panel h2,
+:root[data-theme="ink-blue"] .settings-modal-panel .modal-head h2 {
+  color: var(--accent-3) !important; /* Royal Blue */
+  text-shadow: 2px 2px 0 var(--accent) !important; /* Orange shadow */
+}
+
+/* Muted text inside cream containers */
+
+:root[data-theme="ink-blue"] .surface-panel p,
+:root[data-theme="ink-blue"] .surface-panel small,
+:root[data-theme="ink-blue"] .settings-modal-panel p,
+:root[data-theme="ink-blue"] .settings-modal-panel small {
+  color: var(--soft) !important;
+  opacity: 1 !important;
+}
+
+:root[data-theme="ink-blue"] .surface-panel .eyebrow,
+:root[data-theme="ink-blue"] .settings-modal-panel .eyebrow {
+  opacity: 1 !important;
+  font-family: var(--font-title), "Microsoft YaHei UI", sans-serif !important;
+  color: var(--accent) !important;
+}
+
+/* Task list & Focus panel inside cream surface-panel */
+:root[data-theme="ink-blue"] .local-tasks {
+  --text: #18181a;
+  --soft: #3a3a40;
+  --muted: #5a5a62;
+  --field: #ffffff;
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks :is(input:not([type="checkbox"]), select, textarea) {
+  background: #ffffff !important;
+  color: #18181a !important;
+  border: 2px solid var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks button:not(.primary-action) {
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks button:not(.primary-action):hover {
+  background: rgba(24, 24, 26, 0.08) !important;
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks button:not(.primary-action)[aria-pressed="true"] {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  font-weight: 700 !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks .focus-panel button:not(.primary-action),
+:root[data-theme="ink-blue"] .local-tasks .task-controls select {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .local-tasks h3 {
+  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
+  color: var(--accent-3) !important;
+  text-shadow: none !important;
+}
+
+/* View mode switch & pagination controls on cream surface-panel */
+:root[data-theme="ink-blue"] .view-toggle button,
+:root[data-theme="ink-blue"] .page-nav button,
+:root[data-theme="ink-blue"] .page-nav select {
+  color: var(--line) !important;
+  border-color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .view-toggle button.active,
+:root[data-theme="ink-blue"] .page-nav button.active {
+  background: var(--accent-3) !important;
+  color: #ffffff !important;
+}
+
+/* Card panels (Royal Blue background with scoped light-ink tokens) */
+
+:root[data-theme="ink-blue"] .kpi-card,
+:root[data-theme="ink-blue"] .setting-card,
+:root[data-theme="ink-blue"] .panel-card,
+:root[data-theme="ink-blue"] .status-card,
+:root[data-theme="ink-blue"] .about-stats span,
+:root[data-theme="ink-blue"] .demo-box,
+:root[data-theme="ink-blue"] .resource-row,
+:root[data-theme="ink-blue"] .toast-line,
+:root[data-theme="ink-blue"] .batch-toolbar {
+  --text: #ffffff;
+  --soft: #ece6d5;
+  --muted: #d6dcff;
+  border: 2px solid var(--line) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+  background: var(--accent-3) !important; /* Royal Blue */
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .setting-card p,
+:root[data-theme="ink-blue"] .panel-card p,
+:root[data-theme="ink-blue"] .status-card p,
+:root[data-theme="ink-blue"] .plugin-card span,
+:root[data-theme="ink-blue"] .plugin-card small,
+:root[data-theme="ink-blue"] .kpi-card em,
+:root[data-theme="ink-blue"] .about-stats em {
+  color: #ece6d5 !important; /* Cream text */
+  opacity: 1 !important;
+}
+
+:root[data-theme="ink-blue"] .mini-panel {
+  background: var(--bg-deep) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .mini-panel strong {
+  color: var(--accent-2) !important; /* Red counter */
+  font-family: var(--font-mono), monospace !important;
+}
+
+/* 3. Interactive Cards Hover & Tactile Press */
+
+/* Hovering card pops up to cream with royal blue/charcoal text and red offset shadow */
+
+:root[data-theme="ink-blue"] .resource-row:hover:not(.placeholder):not(.dragging) {
+  --text: #18181a;
+  --soft: #3a3a40;
+  --muted: #5a5a62;
+  background: var(--bg) !important;
+  border-color: var(--line) !important;
+  color: var(--line) !important;
+  box-shadow: 6px 6px 0px var(--accent-2) !important; /* Red shadow */
+}
+
+:root[data-theme="ink-blue"] .resource-row:hover strong {
+  color: var(--accent-3) !important; /* Royal blue */
+}
+
+:root[data-theme="ink-blue"] .resource-row:hover small,
+:root[data-theme="ink-blue"] .resource-row:hover em {
+  color: var(--line) !important; /* Charcoal */
+}
+
+:root[data-theme="ink-blue"] .resource-row:active {
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .resource-row.selected {
+  border-color: var(--accent) !important;
+  background: #3446df !important;
+}
+
+/* Card Action Buttons styling inside card */
+
+:root[data-theme="ink-blue"] .tile-actions:not(.tile-actions-simple) {
+  border-top: 2px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions:not(.tile-actions-simple) button {
+  border-right: 2px solid rgba(255, 255, 255, 0.15) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions:not(.tile-actions-simple) button:last-child {
+  border-right-color: transparent !important;
+}
+
+/* Card Action Buttons styling inside card (hovered card) */
+
+:root[data-theme="ink-blue"] .resource-row:hover .tile-actions:not(.tile-actions-simple) {
+  border-top-color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .resource-row:hover .tile-actions:not(.tile-actions-simple) button {
+  border-right-color: var(--line) !important;
+  color: var(--line) !important;
+}
+
+/* Individual card action button hover glow states */
+
+:root[data-theme="ink-blue"] .tile-actions .dock-action:hover {
+  background: var(--teal, var(--accent-3)) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions .trip-action:hover {
+  background: var(--accent-3) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions .favorite-action:hover {
+  background: var(--accent) !important; /* Orange */
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions .edit-action:hover {
+  background: #facc15 !important; /* Gold */
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .tile-actions .delete-action:hover {
+  background: var(--accent-2) !important; /* Red */
+  color: #ffffff !important;
+}
+
+/* 4. Action Buttons & Input Elements */
+
+:root[data-theme="ink-blue"] .primary-action {
+  background: var(--accent) !important; /* Orange */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 3px 3px 0px var(--accent-2) !important; /* Red shadow */
+  text-shadow: none !important;
+  background-image: none !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="ink-blue"] .primary-action:hover {
+  background: var(--accent) !important;
+  box-shadow: 4px 4px 0px var(--accent-2) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="ink-blue"] .primary-action:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--accent-2) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action,
+:root[data-theme="ink-blue"] .wide-command {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--line) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action svg,
+:root[data-theme="ink-blue"] .wide-command svg,
+:root[data-theme="ink-blue"] .wide-command::after {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action span,
+:root[data-theme="ink-blue"] .wide-command span,
+:root[data-theme="ink-blue"] .toolbar-btn span,
+:root[data-theme="ink-blue"] .toolbar-btn {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action:hover,
+:root[data-theme="ink-blue"] .wide-command:hover {
+  background: var(--bg) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action:hover svg,
+:root[data-theme="ink-blue"] .wide-command:hover svg,
+:root[data-theme="ink-blue"] .wide-command:hover::after {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action:active,
+:root[data-theme="ink-blue"] .wide-command:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .secondary-action:disabled,
+:root[data-theme="ink-blue"] .wide-command:disabled {
+  opacity: 0.4 !important;
+}
+
+:root[data-theme="ink-blue"] .danger-action {
+  background: var(--danger) !important; /* Red */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .danger-action:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--line) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  font-weight: 700 !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button:hover {
+  background: var(--bg) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button.on {
+  background: var(--accent) !important; /* Orange */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 3px 3px 0px var(--accent-2) !important; /* Red shadow */
+}
+
+:root[data-theme="ink-blue"] .switch-button.on:hover {
+  background: var(--accent) !important;
+  box-shadow: 4px 4px 0px var(--accent-2) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button.on:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--accent-2) !important;
+}
+
+:root[data-theme="ink-blue"] .switch-button {
+  margin-left: 12px !important;
+}
+
+/* 5. Navigation Rails, Group Tabs & Menu Buttons */
+
+:root[data-theme="ink-blue"] .group-tabs button,
+:root[data-theme="ink-blue"] .add-group-tab-pinned {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--line) !important;
+  margin-right: 8px !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="ink-blue"] .add-group-tab-pinned {
+  margin-right: 0 !important;
+}
+
+:root[data-theme="ink-blue"] .group-tabs button:hover:not(.selected),
+:root[data-theme="ink-blue"] .add-group-tab-pinned:hover {
+  background: var(--bg) !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .group-tabs button.selected {
+  background: var(--accent) !important; /* Orange */
+  color: #ffffff !important;
+  border-color: var(--line) !important;
+  box-shadow: none !important;
+  transform: translate(2px, 2px) !important;
+}
+
+:root[data-theme="ink-blue"] .settings-menu button {
+  color: var(--line) !important; /* Charcoal on cream settings rail */
+}
+
+:root[data-theme="ink-blue"] .settings-menu button.active {
+  background: var(--accent) !important; /* Orange */
+  color: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="ink-blue"] .rail-button.active {
+  background: var(--accent-3) !important; /* Royal Blue */
+  border: 2px solid var(--line) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="ink-blue"] .rail-button:hover,
+:root[data-theme="ink-blue"] .settings-menu button:hover {
+  background: rgba(24, 24, 26, 0.08) !important;
+}
+
+:root[data-theme="ink-blue"] .window-controls button {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .window-controls button:hover {
+  background: rgba(24, 24, 26, 0.08) !important;
+}
+
+/* 6. Inputs & Search Fields */
+
+:root[data-theme="ink-blue"] .setting-list input,
+:root[data-theme="ink-blue"] .setting-list select,
+:root[data-theme="ink-blue"] .form-grid input,
+:root[data-theme="ink-blue"] .form-grid select,
+:root[data-theme="ink-blue"] .form-grid textarea,
+:root[data-theme="ink-blue"] .backup-panel textarea,
+:root[data-theme="ink-blue"] .dialog-body input,
+:root[data-theme="ink-blue"] .dialog-body select {
+  border: 2px solid var(--line) !important;
+  background: #ffffff !important;
+  color: var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="ink-blue"] .search-shell {
+  border: 2px solid var(--line) !important;
+  background: #ffffff !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="ink-blue"] .search-shell:focus-within {
+  border-color: var(--accent) !important;
+}
+
+:root[data-theme="ink-blue"] .search-shell input,
+:root[data-theme="ink-blue"] .palette-input input,
+:root[data-theme="ink-blue"] .import-search-bar input {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .search-shell input::placeholder,
+:root[data-theme="ink-blue"] .palette-input input::placeholder,
+:root[data-theme="ink-blue"] .import-search-bar input::placeholder {
+  color: rgba(24, 24, 26, 0.45) !important;
+}
+
+:root[data-theme="ink-blue"] .search-shell svg,
+:root[data-theme="ink-blue"] .palette-input svg,
+:root[data-theme="ink-blue"] .import-search-bar svg {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] kbd {
+  background: var(--bg) !important;
+  border: 2px solid var(--line) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] input:focus-visible,
+:root[data-theme="ink-blue"] select:focus-visible,
+:root[data-theme="ink-blue"] textarea:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+
+:root[data-theme="ink-blue"] option {
+  background: #ffffff !important;
+  color: #18181a !important;
+}
+
+/* 7. Brand, Icons & Utilities */
+
+:root[data-theme="ink-blue"] .brand-orbit {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  color: var(--accent-3) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .brand-mark strong {
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .brand-mark span {
+  color: var(--accent-3) !important; /* Royal Blue */
+  font-weight: 800 !important;
+}
+
+:root[data-theme="ink-blue"] .resource-icon,
+:root[data-theme="ink-blue"] .result-icon,
+:root[data-theme="ink-blue"] .status-icon {
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 2px solid var(--line) !important;
+  color: var(--accent-3) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .path-list code {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .context-menu button {
+  color: var(--line) !important;
+}
+
+/* 8. Purge local-galaxy decoration assets completely */
+
+:root[data-theme="ink-blue"] .topbar::after,
+:root[data-theme="ink-blue"] .search-shell::before,
+:root[data-theme="ink-blue"] .group-tabs button.selected::before,
+:root[data-theme="ink-blue"] .primary-action::after,
+:root[data-theme="ink-blue"] .status-card::after,
+:root[data-theme="ink-blue"] .settings-menu::after,
+:root[data-theme="ink-blue"] .logs-panel::before,
+:root[data-theme="ink-blue"] .resource-panel::after,
+:root[data-theme="ink-blue"] .setting-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* 9. Settings & Dialog Modal Panel Overrides */
+
+:root[data-theme="ink-blue"] .modal-panel,
+:root[data-theme="ink-blue"] .command-palette {
+  --text: #18181a;
+  --soft: #3a3a40;
+  --muted: #5a5a62;
+  background: var(--bg) !important;
+  border: 2px solid var(--line) !important;
+  color: #18181a !important;
+  box-shadow: 6px 6px 0 var(--line) !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="ink-blue"] .settings-modal-panel {
+  --text: #18181a;
+  --soft: #3a3a40;
+  --muted: #5a5a62;
+  background: var(--bg) !important; /* Cream base so headers, menu & theme cards stay crisp */
+  border: 2px solid var(--line) !important;
+  color: #18181a !important;
+  box-shadow: 8px 8px 0 var(--accent-2) !important; /* Red offset shadow */
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="ink-blue"] .modal-panel .icon-action {
+  color: var(--line) !important;
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .setting-card label,
+:root[data-theme="ink-blue"] .setting-card strong,
+:root[data-theme="ink-blue"] .setting-card .theme-group-title,
+:root[data-theme="ink-blue"] .setting-card .setting-inline {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+:root[data-theme="ink-blue"] .setting-card p,
+:root[data-theme="ink-blue"] .setting-card small,
+:root[data-theme="ink-blue"] .about-stats span {
+  color: #ece6d5 !important; /* Cream text on Royal Blue cards */
+}
+
+/* White cards inside Royal Blue setting-card must re-scope dark ink */
+:root[data-theme="ink-blue"] .theme-card {
+  --text: #18181a;
+  --soft: #3a3a40;
+  --muted: #5a5a62;
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  color: #18181a !important;
+  box-shadow: 3px 3px 0 var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .theme-card strong {
+  color: #18181a !important;
+}
+
+:root[data-theme="ink-blue"] .theme-card small {
+  color: #4a4a52 !important;
+}
+
+:root[data-theme="ink-blue"] .theme-card.selected {
+  border-color: var(--accent) !important;
+  box-shadow: 4px 4px 0 var(--accent) !important;
+}
+
+:root[data-theme="ink-blue"] .setting-card input,
+:root[data-theme="ink-blue"] .setting-card select,
+:root[data-theme="ink-blue"] .setting-card textarea {
+  color: #18181a !important;
+  background: #ffffff !important;
+}
+
+/* 10. Scrollbar overrides */
+
+:root[data-theme="ink-blue"] ::-webkit-scrollbar-thumb {
+  background: var(--accent) !important; /* Orange scrollbar */
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="ink-blue"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-2) !important; /* Red on hover */
+}
+
+/* 11. KPI counters color mapping */
+
+:root[data-theme="ink-blue"] .kpi-grid > :nth-child(1) strong {
+  color: var(--accent) !important; /* Orange */
+}
+
+:root[data-theme="ink-blue"] .kpi-grid > :nth-child(2) strong {
+  color: #ffffff !important;
+}
+
+:root[data-theme="ink-blue"] .kpi-grid > :nth-child(3) strong {
+  color: var(--accent-2) !important; /* Red */
+}
+
+:root[data-theme="ink-blue"] .kpi-grid > :nth-child(4) strong {
+  color: var(--accent) !important;
+}
+
+/* 12. Favorite stars color */
+
+:root[data-theme="ink-blue"] .favorite-action.is-favorite {
+  color: var(--accent) !important; /* Orange favorite star */
+}
+
+/* 13. Hover icon micro-animation */
+
+:root[data-theme="ink-blue"] .resource-row:hover .resource-icon {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border-color: var(--line) !important;
+}
+
+/* 3. People's Platform / Ink Blue 主题右键菜单 */
+
+:root[data-theme="ink-blue"] .context-menu {
+  background: #ffffff !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-theme="ink-blue"] .context-menu button {
+  color: var(--line) !important;
+  font-family: var(--font-body), Inter, sans-serif !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="ink-blue"] .context-menu button:hover:not(:disabled) {
+  background: var(--bg-deep) !important;
+  color: var(--line) !important;
+}
+
+:root[data-theme="ink-blue"] .context-menu button:disabled {
+  color: var(--line) !important;
+  opacity: 0.35 !important;
+}
+
+:root[data-theme="ink-blue"] .context-menu .context-separator {
+  background: var(--line) !important;
+  height: 2px !important;
+  margin: 4px 0 !important;
+}

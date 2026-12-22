@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Caveat:wght@700&family=Playfair+Display:ital,wght@0,700;1,700&display=swap');
-
 :root {
   --font-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-title: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
@@ -12,6 +10,9 @@
   --surface: rgba(13, 19, 31, 0.9);
   --surface-2: rgba(17, 24, 39, 0.88);
   --surface-3: rgba(22, 31, 48, 0.86);
+  --surface-strong: rgba(8, 13, 26, 0.96);
+  --surface-soft: rgba(255, 255, 255, 0.055);
+  --surface-panel: rgba(14, 20, 34, 0.92);
   --field: rgba(255, 255, 255, 0.045);
   --field-strong: rgba(255, 255, 255, 0.072);
   --line: rgba(255, 242, 198, 0.1);
@@ -26,6 +27,7 @@
   --teal: #27d7c6;
   --teal-soft: #65f1e4;
   --danger: #ff7a90;
+  --warning: #f5b95f;
   --ok: #80e6a7;
   --theme-accent: var(--accent, var(--teal));
 
@@ -55,6 +57,7 @@
 
   --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.24);
   --shadow-elevated: 0 24px 90px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.42);
   --focus-ring: 0 0 0 3px rgba(39, 215, 198, 0.14);
 
   font-family: var(--font-ui);
@@ -145,6 +148,11 @@ textarea:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent, var(--teal)) 32%, transparent);
+  color: var(--text);
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -184,8 +192,9 @@ textarea:focus-visible {
   transform: scale(1.02);
 }
 
+/* Disabled permanent full-screen infinite drift to prevent continuous WebView2 compositor repaints */
 :root[data-motion="full"][data-window-state="visible"] .local-galaxy-backdrop[data-motion-continuous]::before {
-  animation: orbit-local-galaxy-silk-drift var(--motion-brand-cycle) var(--ease-standard) infinite alternate;
+  animation: none;
 }
 
 .local-galaxy-backdrop::after {
@@ -550,8 +559,12 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
-:root[data-theme="local-galaxy"] {
+:root[data-theme="local-galaxy"][data-galaxy-detail="full"] {
   --asset-silk-depth: url("../design/local-galaxy/assets/generated/local-galaxy-silk-depth.png");
+}
+
+:root[data-theme="local-galaxy"] {
+  --asset-silk-depth: none;
   --field: rgba(255, 242, 198, 0.045);
   --field-strong: rgba(39, 215, 198, 0.075);
   --line-focus: rgba(39, 215, 198, 0.58);
@@ -578,10 +591,8 @@ textarea:focus-visible {
 :root[data-theme="local-galaxy"] .window-titlebar {
   border-bottom-color: rgba(214, 168, 92, 0.16);
   background:
-    linear-gradient(90deg, rgba(5, 8, 18, 0.92), rgba(12, 18, 34, 0.82), rgba(5, 8, 18, 0.9));
+    linear-gradient(90deg, rgba(5, 8, 18, 0.96), rgba(12, 18, 34, 0.92), rgba(5, 8, 18, 0.95));
   box-shadow: inset 0 -1px 0 rgba(39, 215, 198, 0.06);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
 }
 
 :root[data-theme="local-galaxy"] .window-brand {
@@ -681,8 +692,15 @@ textarea:focus-visible {
   box-shadow:
     var(--shadow-card),
     inset 0 1px 0 rgba(255, 242, 198, 0.07);
-  -webkit-backdrop-filter: blur(22px) saturate(1.08);
-  backdrop-filter: blur(22px) saturate(1.08);
+}
+
+/* Avoid double-stacked backdrop-filter on modals (backdrop overlays already blur)
+   and keep permanent navigation menus free of GPU blur overhead. */
+:root[data-theme="local-galaxy"] .command-palette,
+:root[data-theme="local-galaxy"] .modal-panel,
+:root[data-theme="local-galaxy"] .settings-menu {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :root[data-theme="local-galaxy"] .topbar {
@@ -816,6 +834,7 @@ textarea:focus-visible {
 }
 
 :root[data-theme="local-galaxy"] .group-tabs button,
+:root[data-theme="local-galaxy"] .add-group-tab-pinned,
 :root[data-theme="local-galaxy"] .settings-menu button {
   border-color: rgba(255, 242, 198, 0.1);
   background: rgba(255, 242, 198, 0.025);
@@ -823,6 +842,7 @@ textarea:focus-visible {
 
 :root[data-theme="local-galaxy"] .group-tabs button:hover,
 :root[data-theme="local-galaxy"] .group-tabs button.selected,
+:root[data-theme="local-galaxy"] .add-group-tab-pinned:hover,
 :root[data-theme="local-galaxy"] .settings-menu button:hover,
 :root[data-theme="local-galaxy"] .settings-menu button.active {
   border-color: rgba(39, 215, 198, 0.4);
@@ -850,12 +870,25 @@ textarea:focus-visible {
     inset 0 1px 0 rgba(255, 242, 198, 0.05);
 }
 
+/* Lightweight CSS highlight sheen for high-volume list/grid cards (avoids per-card PNG mix-blend-mode GPU cost) */
 :root[data-theme="local-galaxy"] .resource-row::before,
-:root[data-theme="local-galaxy"] .theme-card::before,
-:root[data-theme="local-galaxy"] .plugin-card::before,
 :root[data-theme="local-galaxy"] .data-row::before,
 :root[data-theme="local-galaxy"] .log-row::before,
 :root[data-theme="local-galaxy"] .toast-line::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 86% 12%, rgba(214, 168, 92, 0.14), transparent 46%),
+    radial-gradient(circle at 14% 90%, rgba(39, 215, 198, 0.1), transparent 48%);
+  content: "";
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+:root[data-theme="local-galaxy"] .theme-card::before,
+:root[data-theme="local-galaxy"] .plugin-card::before {
   position: absolute;
   inset: -20%;
   z-index: 0;
@@ -869,7 +902,6 @@ textarea:focus-visible {
     transform var(--motion-base) var(--ease-standard);
 }
 
-:root[data-theme="local-galaxy"] .resource-row::after,
 :root[data-theme="local-galaxy"] .theme-card::after,
 :root[data-theme="local-galaxy"] .plugin-card::after {
   position: absolute;
@@ -906,6 +938,11 @@ textarea:focus-visible {
   z-index: 3;
 }
 
+:root[data-theme="local-galaxy"] .resource-row > .tile-actions-simple {
+  position: absolute;
+  z-index: 4;
+}
+
 :root[data-theme="local-galaxy"] .resource-row:hover,
 :root[data-theme="local-galaxy"] .resource-row.selected,
 :root[data-theme="local-galaxy"] .theme-card:hover,
@@ -934,11 +971,14 @@ textarea:focus-visible {
 
 :root[data-theme="local-galaxy"] .resource-row:hover::before,
 :root[data-theme="local-galaxy"] .resource-row.selected::before,
-:root[data-theme="local-galaxy"] .theme-card:hover::before,
-:root[data-theme="local-galaxy"] .theme-card.selected::before,
-:root[data-theme="local-galaxy"] .plugin-card:hover::before,
 :root[data-theme="local-galaxy"] .data-row:hover::before,
 :root[data-theme="local-galaxy"] .log-row:hover::before {
+  opacity: 0.85;
+}
+
+:root[data-theme="local-galaxy"] .theme-card:hover::before,
+:root[data-theme="local-galaxy"] .theme-card.selected::before,
+:root[data-theme="local-galaxy"] .plugin-card:hover::before {
   opacity: 0.12;
   transform: translate3d(8px, -6px, 0) scale(1.04);
 }
@@ -1061,8 +1101,8 @@ textarea:focus-visible {
     radial-gradient(circle at 72% 18%, rgba(214, 168, 92, 0.14), transparent 26%),
     radial-gradient(circle at 24% 84%, rgba(39, 215, 198, 0.12), transparent 30%),
     rgba(5, 8, 18, 0.78);
-  -webkit-backdrop-filter: blur(20px) saturate(1.08);
-  backdrop-filter: blur(20px) saturate(1.08);
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
 }
 
 :root[data-theme="local-galaxy"] .command-palette,
@@ -1184,8 +1224,8 @@ textarea:focus-visible {
 .window-resize-edge.top {
   top: 0;
   left: 8px;
-  right: 8px;
-  height: 6px;
+  right: 144px;
+  height: 4px;
   cursor: ns-resize;
 }
 
@@ -1214,11 +1254,15 @@ textarea:focus-visible {
 }
 
 .window-resize-edge.top-left,
-.window-resize-edge.top-right,
 .window-resize-edge.bottom-left,
 .window-resize-edge.bottom-right {
   width: 10px;
   height: 10px;
+}
+
+.window-resize-edge.top-right {
+  width: 6px;
+  height: 6px;
 }
 
 .window-resize-edge.top-left {
@@ -1574,6 +1618,20 @@ textarea:focus-visible {
   gap: var(--space-2);
 }
 
+.resume-workspace-label {
+  max-width: clamp(7em, 12vw, 14em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
 .hero-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1800,7 +1858,7 @@ kbd {
 
 .group-tabs-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -1819,6 +1877,11 @@ kbd {
   padding-top: 8px;
   padding-bottom: 8px;
   margin-top: -8px;
+  scrollbar-width: none;
+}
+
+.group-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .group-tabs-main {
@@ -1826,7 +1889,8 @@ kbd {
   padding-right: 0;
 }
 
-.group-tabs button {
+.group-tabs button,
+.add-group-tab-pinned {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -1835,15 +1899,21 @@ kbd {
   padding: 0 var(--space-3);
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-soft, rgba(255, 255, 255, 0.035));
   color: var(--soft);
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.add-group-tab-pinned {
+  margin-top: -8px;
 }
 
 .group-tabs button:hover,
-.group-tabs button.selected {
-  border-color: rgba(39, 215, 198, 0.34);
-  background: rgba(39, 215, 198, 0.1);
+.group-tabs button.selected,
+.add-group-tab-pinned:hover {
+  border-color: color-mix(in srgb, var(--accent, var(--teal)) 44%, var(--line));
+  background: color-mix(in srgb, var(--accent, var(--teal)) 12%, transparent);
   color: var(--text);
 }
 
@@ -1938,8 +2008,13 @@ kbd {
   color: var(--gold, #d6a85c) !important;
 }
 
+.batch-toolbar-collapse {
+  min-height: 0;
+}
+
 .batch-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-height: 48px;
@@ -2074,15 +2149,14 @@ kbd {
 .subtag-hotkey-badge {
   font-family: var(--font-mono, monospace);
   font-size: 10px;
-  background-color: var(--bg-hover, rgba(0, 0, 0, 0.05));
-  color: var(--text-muted, #888);
-  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.15));
-  border-radius: 3px;
-  padding: 1px 4px;
+  background-color: var(--surface-soft, color-mix(in srgb, var(--text) 7%, transparent));
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
 }
 
 .subtag-resource-body {
@@ -2269,6 +2343,55 @@ kbd {
   z-index: 2;
 }
 
+.resource-row.keyboard-highlighted {
+  border-color: var(--accent, var(--teal)) !important;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent, var(--teal)) 32%, transparent),
+    var(--shadow-card) !important;
+}
+
+.tile-actions-simple {
+  position: absolute !important;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line) !important;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-strong, #0d1322) 92%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.resource-row.simple-mode:hover > .tile-actions-simple,
+.resource-row.simple-mode:focus-within > .tile-actions-simple {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tile-actions-simple button {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tile-actions-simple button:hover {
+  background: var(--surface-soft, color-mix(in srgb, var(--text) 10%, transparent));
+  color: var(--text);
+}
+
 .tile-actions {
   display: flex;
   gap: 0;
@@ -2316,6 +2439,55 @@ kbd {
 .trip-action.has-trips {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.dock-action.is-in-dock {
+  color: var(--teal, var(--accent));
+  background: color-mix(in srgb, var(--teal, var(--accent)) 12%, transparent);
+}
+
+.orbit-dock-dropzone {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--teal, var(--accent)) 56%, var(--line));
+  background: color-mix(in srgb, var(--teal, var(--accent)) 10%, var(--surface, transparent));
+  color: var(--text);
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.orbit-dock-dropzone.is-over {
+  border-style: solid;
+  border-color: var(--teal, var(--accent));
+  background: color-mix(in srgb, var(--teal, var(--accent)) 22%, var(--surface, transparent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal, var(--accent)) 22%, transparent);
+  transform: scale(1.006);
+}
+
+.orbit-dock-dropzone.is-already.is-over {
+  border-color: var(--warning, #f59e0b);
+  background: color-mix(in srgb, var(--warning, #f59e0b) 16%, var(--surface, transparent));
+}
+
+.orbit-dock-dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.orbit-dock-dropzone-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.orbit-dock-dropzone-copy small {
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 .trip-badge {
@@ -2726,6 +2898,13 @@ kbd {
 .trip-editor-toolbar button:hover {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
   color: var(--text);
+}
+
+.trip-template-row button.is-active {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-soft));
+  color: var(--text);
+  font-weight: 600;
 }
 
 .trip-field {
@@ -3386,11 +3565,184 @@ kbd {
   flex: 0 0 auto;
 }
 
+.toast-line.toast-line-error svg {
+  color: var(--danger, #ff6b7a);
+}
+
+.toast-line.toast-line-warning svg {
+  color: var(--warning, #f5b95f);
+}
+
+.toast-line.toast-line-info svg {
+  color: var(--accent, var(--teal));
+}
+
 .toast-line span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.orbit-toast-viewport {
+  position: fixed;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100400;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 36px));
+  pointer-events: none;
+}
+
+.orbit-toast-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 240px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--line-strong, rgba(255, 255, 255, 0.16)) 85%, transparent);
+  border-left-width: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-strong, #111827) 96%, transparent);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 28%);
+  color: var(--text, #f7fbff);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.orbit-toast-success {
+  border-left-color: var(--ok, #37d6bf);
+}
+
+.orbit-toast-error {
+  border-left-color: var(--danger, #ff6b7a);
+}
+
+.orbit-toast-warning {
+  border-left-color: var(--warning, #f5b95f);
+}
+
+.orbit-toast-info {
+  border-left-color: var(--accent, var(--teal, #37d6bf));
+}
+
+.orbit-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.orbit-toast-success .orbit-toast-icon {
+  color: var(--ok, #37d6bf);
+}
+
+.orbit-toast-error .orbit-toast-icon {
+  color: var(--danger, #ff6b7a);
+}
+
+.orbit-toast-warning .orbit-toast-icon {
+  color: var(--warning, #f5b95f);
+}
+
+.orbit-toast-info .orbit-toast-icon {
+  color: var(--accent, var(--teal, #37d6bf));
+}
+
+.orbit-toast-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.orbit-toast-close {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -2px -4px -2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, rgba(255, 255, 255, 0.6));
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.orbit-toast-close:hover {
+  background: color-mix(in srgb, var(--text, #ffffff) 10%, transparent);
+  color: var(--text, #ffffff);
+}
+
+.resource-skeleton-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--resource-min-width, 220px), 1fr));
+  gap: var(--space-3);
+}
+
+.resource-skeleton-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface, rgba(255, 255, 255, 0.04)) 82%, transparent);
+}
+
+.resource-skeleton-icon,
+.resource-skeleton-line {
+  display: block;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text, #ffffff) 9%, transparent);
+  animation: orbit-skeleton-pulse 1.3s ease-in-out infinite;
+}
+
+.resource-skeleton-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+.resource-skeleton-copy {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.resource-skeleton-line.primary {
+  width: 62%;
+  height: 13px;
+}
+
+.resource-skeleton-line.secondary {
+  width: 84%;
+  height: 10px;
+  opacity: 0.7;
+}
+
+@keyframes orbit-skeleton-pulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+:root:is([data-motion="minimal"], [data-motion="off"]) .resource-skeleton-icon,
+:root:is([data-motion="minimal"], [data-motion="off"]) .resource-skeleton-line {
+  animation: none;
 }
 
 .settings-shell {
@@ -3709,6 +4061,21 @@ kbd {
   font-size: 16px;
 }
 
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.context-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10019;
+  background: transparent;
+}
+
 .context-menu {
   position: fixed !important;
   z-index: 10020;
@@ -3722,8 +4089,8 @@ kbd {
   border-radius: 10px;
   background: rgba(12, 16, 24, 0.96);
   box-shadow: 0 18px 52px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   animation: orbit-context-menu-enter var(--motion-fast) var(--ease-enter) both;
 }
 
@@ -3793,8 +4160,8 @@ kbd {
   place-items: start center;
   padding-top: 9vh;
   background: rgba(5, 8, 18, 0.72);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   animation: orbit-backdrop-enter var(--motion-base) var(--ease-enter) both;
 }
 
@@ -4021,8 +4388,32 @@ kbd {
   overflow-y: auto;
 }
 
+.editor-inline-error {
+  margin: var(--space-3) var(--space-4) 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger, #ff7a90) 52%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger, #ff7a90) 12%, transparent);
+  color: var(--danger, #ff7a90);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .backup-panel {
   width: min(820px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.backup-options {
+  margin: var(--space-3) var(--space-4);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.backup-options p {
+  margin: 4px 0;
+  color: var(--muted);
 }
 
 .modal-head {
@@ -4154,7 +4545,7 @@ kbd {
 
 .backup-panel textarea {
   display: block;
-  min-height: 330px;
+  min-height: clamp(110px, 28vh, 330px);
   width: calc(100% - 32px);
   margin: var(--space-4);
   padding: var(--space-3);
@@ -4449,9 +4840,15 @@ kbd {
   }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1220px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
+
+@media (max-width: 960px) {
   body {
-    min-width: 900px;
+    min-width: 780px;
   }
 
   .dashboard-grid,
@@ -4498,581 +4895,6 @@ kbd {
   --graph-node-root-shadow: 0 0 16px color-mix(in srgb, var(--accent, var(--gold)) 20%, transparent);
 }
 
-/* 1. Typography */
-:root[data-theme-style="atelier"] h1,
-:root[data-theme-style="atelier"] h2,
-:root[data-theme-style="atelier"] h3,
-:root[data-theme-style="atelier"] .topbar h1,
-:root[data-theme-style="atelier"] .setting-card h2,
-:root[data-theme-style="atelier"] .panel-card h2,
-:root[data-theme-style="atelier"] .modal-head h2,
-:root[data-theme-style="atelier"] .kpi-card strong {
-  font-family: var(--font-title), Georgia, "Times New Roman", serif !important;
-}
-
-:root[data-theme-style="atelier"] body,
-:root[data-theme-style="atelier"] button,
-:root[data-theme-style="atelier"] input,
-:root[data-theme-style="atelier"] select,
-:root[data-theme-style="atelier"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme-style="atelier"] .brand-mark strong,
-:root[data-theme-style="atelier"] .brand-mark span {
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme-style="atelier"] .eyebrow {
-  color: var(--accent) !important;
-  font-family: var(--font-ui), Inter, system-ui, sans-serif !important;
-}
-
-/* 2. Primary Buttons, Menu Items & Selected Tabs */
-:root[data-theme-style="atelier"] .primary-action,
-:root[data-theme-style="atelier"] .primary-action:disabled {
-  background: var(--accent) !important;
-  color: var(--bg) !important;
-  border: 1px solid var(--accent) !important;
-  box-shadow: none !important;
-  background-image: none !important;
-}
-
-:root[data-theme-style="atelier"] .primary-action:hover {
-  background: var(--accent) !important;
-  color: var(--bg) !important;
-  border-color: var(--accent) !important;
-  box-shadow: none !important;
-  transform: none !important;
-}
-
-:root[data-theme-style="atelier"] .secondary-action,
-:root[data-theme-style="atelier"] .wide-command {
-  background: var(--surface) !important;
-  border: 1px solid var(--line-strong) !important;
-  color: var(--soft) !important;
-}
-
-:root[data-theme-style="atelier"] .secondary-action:hover,
-:root[data-theme-style="atelier"] .wide-command:hover {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--accent) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme-style="atelier"] .danger-action {
-  background: var(--danger) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--danger) !important;
-}
-
-:root[data-theme-style="atelier"] .group-tabs button {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
-}
-
-:root[data-theme-style="atelier"] .group-tabs button.selected {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border-color: var(--accent) !important;
-}
-
-:root[data-theme-style="atelier"] .settings-menu button.active {
-  background: var(--surface-soft) !important;
-  color: var(--accent) !important;
-}
-
-:root[data-theme-style="atelier"] .rail-button.active {
-  background: var(--surface) !important;
-  border: 1px solid var(--line-strong) !important;
-  color: var(--accent) !important;
-}
-
-/* Hover behaviors for rail, menu, and group tab buttons */
-:root[data-theme-style="atelier"] .rail-button:hover,
-:root[data-theme-style="atelier"] .settings-menu button:hover,
-:root[data-theme-style="atelier"] .group-tabs button:hover:not(.selected) {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-  border-color: var(--line-strong) !important;
-}
-
-:root[data-theme-style="atelier"] .window-controls button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-}
-
-/* 3. Division Borders & Cards Style */
-:root[data-theme-style="atelier"] .sidebar {
-  background: var(--bg) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme-style="atelier"] .mini-panel {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
-}
-
-:root[data-theme-style="atelier"] .kpi-card,
-:root[data-theme-style="atelier"] .surface-panel,
-:root[data-theme-style="atelier"] .setting-card,
-:root[data-theme-style="atelier"] .panel-card,
-:root[data-theme-style="atelier"] .status-card,
-:root[data-theme-style="atelier"] .settings-menu,
-:root[data-theme-style="atelier"] .about-stats span,
-:root[data-theme-style="atelier"] .demo-box,
-:root[data-theme-style="atelier"] .resource-row,
-:root[data-theme-style="atelier"] .toast-line,
-:root[data-theme-style="atelier"] .batch-toolbar {
-  border: 1px solid var(--line) !important;
-  box-shadow: none !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme-style="atelier"] .kpi-card,
-:root[data-theme-style="atelier"] .surface-panel {
-  border: 1px solid var(--line-strong) !important;
-  background: var(--surface) !important;
-}
-
-/* 4. Hover card style for resource-row */
-:root[data-theme-style="atelier"] .resource-row:hover {
-  background: var(--surface) !important;
-  border-color: var(--accent-2) !important;
-  box-shadow: var(--elev-raised) !important;
-}
-
-:root[data-theme-style="atelier"] .resource-row.selected {
-  border-color: var(--accent-2) !important;
-}
-
-/* 5. Inputs & Fields styling */
-:root[data-theme-style="atelier"] .setting-list input,
-:root[data-theme-style="atelier"] .setting-list select,
-:root[data-theme-style="atelier"] .form-grid input,
-:root[data-theme-style="atelier"] .form-grid select,
-:root[data-theme-style="atelier"] .form-grid textarea,
-:root[data-theme-style="atelier"] .backup-panel textarea,
-:root[data-theme-style="atelier"] .dialog-body input,
-:root[data-theme-style="atelier"] .dialog-body select {
-  border: 1px solid var(--line) !important;
-  background: var(--surface) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme-style="atelier"] .search-shell {
-  border: 1px solid var(--line-strong) !important;
-  background: var(--surface) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme-style="atelier"] .search-shell:focus-within {
-  border-color: var(--accent) !important;
-}
-
-:root[data-theme-style="atelier"] kbd {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--muted) !important;
-}
-
-:root[data-theme-style="atelier"] input:focus-visible,
-:root[data-theme-style="atelier"] select:focus-visible,
-:root[data-theme-style="atelier"] textarea:focus-visible {
-  outline: 1px solid var(--line-focus) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme-style="atelier"] option {
-  background: var(--surface) !important;
-  color: var(--text) !important;
-}
-
-/* 6. Icons & brand mark adjustments */
-:root[data-theme-style="atelier"] .brand-orbit {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--accent) !important;
-}
-
-:root[data-theme-style="atelier"] .resource-icon,
-:root[data-theme-style="atelier"] .result-icon {
-  background: var(--surface-soft) !important;
-  background-image: none !important;
-  border: 1px solid var(--line-strong) !important;
-  color: var(--theme-accent) !important;
-}
-
-:root[data-theme-style="atelier"] .status-icon {
-  background: var(--surface-soft) !important;
-  background-image: none !important;
-  border: 1px solid var(--line-strong) !important;
-  color: var(--ok) !important;
-}
-
-:root[data-theme-style="atelier"] .path-list code {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line-strong) !important;
-  color: var(--text) !important;
-}
-
-/* 7. Purge local-galaxy decoration assets completely */
-:root[data-theme-style="atelier"] .topbar::after,
-:root[data-theme-style="atelier"] .search-shell::before,
-:root[data-theme-style="atelier"] .group-tabs button.selected::before,
-:root[data-theme-style="atelier"] .primary-action::after,
-:root[data-theme-style="atelier"] .status-card::after,
-:root[data-theme-style="atelier"] .settings-menu::after,
-:root[data-theme-style="atelier"] .logs-panel::before,
-:root[data-theme-style="atelier"] .resource-panel::after,
-:root[data-theme-style="atelier"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
-/* ==========================================
-   CREATIVE MODE THEME (NEO-BRUTALIST STYLE)
-   ========================================== */
-
-/* 1. Typography Overrides */
-:root[data-theme="creative-mode"] h1,
-:root[data-theme="creative-mode"] h2,
-:root[data-theme="creative-mode"] h3,
-:root[data-theme="creative-mode"] .topbar h1,
-:root[data-theme="creative-mode"] .setting-card h2,
-:root[data-theme="creative-mode"] .panel-card h2,
-:root[data-theme="creative-mode"] .modal-head h2 {
-  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.02em !important;
-  font-weight: 900 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .kpi-card strong {
-  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
-  font-weight: 900 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] body,
-:root[data-theme="creative-mode"] button,
-:root[data-theme="creative-mode"] input,
-:root[data-theme="creative-mode"] select,
-:root[data-theme="creative-mode"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme="creative-mode"] .brand-mark strong,
-:root[data-theme="creative-mode"] .brand-mark span {
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme="creative-mode"] .eyebrow {
-  color: var(--accent-3) !important;
-  font-family: var(--font-mono), monospace !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.05em !important;
-}
-
-/* 2. Global Containers & Cards (Borders & Shadows) */
-:root[data-theme="creative-mode"] .sidebar {
-  background: var(--bg) !important;
-  border-right: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .kpi-card,
-:root[data-theme="creative-mode"] .surface-panel,
-:root[data-theme="creative-mode"] .setting-card,
-:root[data-theme="creative-mode"] .panel-card,
-:root[data-theme="creative-mode"] .status-card,
-:root[data-theme="creative-mode"] .settings-menu,
-:root[data-theme="creative-mode"] .about-stats span,
-:root[data-theme="creative-mode"] .demo-box,
-:root[data-theme="creative-mode"] .resource-row,
-:root[data-theme="creative-mode"] .toast-line,
-:root[data-theme="creative-mode"] .batch-toolbar {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--surface) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .mini-panel {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .mini-panel strong {
-  color: var(--accent-3) !important;
-  font-family: var(--font-mono), monospace !important;
-}
-
-/* 3. Interactive Cards Hover & Tactile Press */
-:root[data-theme="creative-mode"] .resource-row:hover:not(.placeholder):not(.dragging) {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
-  box-shadow: 6px 6px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-row:active {
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-row.selected {
-  border-color: var(--accent-3) !important;
-  background: var(--surface-soft) !important;
-}
-
-/* 4. Action Buttons & Input Elements */
-:root[data-theme="creative-mode"] .primary-action {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  text-shadow: none !important;
-  background-image: none !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .primary-action:hover {
-  background: var(--accent-2) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="creative-mode"] .primary-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action,
-:root[data-theme="creative-mode"] .wide-command {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action:hover,
-:root[data-theme="creative-mode"] .wide-command:hover {
-  background: var(--surface-soft) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action:active,
-:root[data-theme="creative-mode"] .wide-command:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .danger-action {
-  background: var(--danger) !important; /* Orange/Red */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .danger-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  font-weight: 700 !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button:hover {
-  background: var(--surface-soft) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on {
-  background: var(--accent) !important; /* Green */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on:hover {
-  background: var(--accent) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: #ffffff !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-
-/* 5. Navigation Rails, Group Tabs & Menu Buttons */
-:root[data-theme="creative-mode"] .group-tabs button {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  margin-right: 8px !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .group-tabs button:hover:not(.selected) {
-  background: var(--surface-soft) !important;
-  transform: translate(-1px, -1px) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .group-tabs button.selected {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-  box-shadow: none !important;
-  transform: translate(2px, 2px) !important;
-}
-
-:root[data-theme="creative-mode"] .settings-menu button.active {
-  background: var(--accent) !important; /* Green */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .rail-button.active {
-  background: var(--accent) !important; /* Green */
-  border: 2px solid var(--line) !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .rail-button:hover,
-:root[data-theme="creative-mode"] .settings-menu button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-  border: 2px solid var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .window-controls button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-}
-
-/* 6. Inputs & Search Fields */
-:root[data-theme="creative-mode"] .setting-list input,
-:root[data-theme="creative-mode"] .setting-list select,
-:root[data-theme="creative-mode"] .form-grid input,
-:root[data-theme="creative-mode"] .form-grid select,
-:root[data-theme="creative-mode"] .form-grid textarea,
-:root[data-theme="creative-mode"] .backup-panel textarea,
-:root[data-theme="creative-mode"] .dialog-body input,
-:root[data-theme="creative-mode"] .dialog-body select {
-  border: 2px solid var(--line) !important;
-  background: var(--surface) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] .search-shell {
-  border: 2px solid var(--line) !important;
-  background: var(--surface) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="creative-mode"] .search-shell:focus-within {
-  border-color: var(--line-focus) !important; /* Orange */
-}
-
-:root[data-theme="creative-mode"] kbd {
-  background: var(--surface-soft) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] input:focus-visible,
-:root[data-theme="creative-mode"] select:focus-visible,
-:root[data-theme="creative-mode"] textarea:focus-visible {
-  outline: 2px solid var(--line-focus) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme="creative-mode"] option {
-  background: var(--surface) !important;
-  color: var(--text) !important;
-}
-
-/* 7. Brand Orbit, Icons & Utilities */
-:root[data-theme="creative-mode"] .brand-orbit {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--accent-3) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-icon,
-:root[data-theme="creative-mode"] .result-icon,
-:root[data-theme="creative-mode"] .status-icon {
-  background: var(--surface-soft) !important;
-  background-image: none !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] .path-list code {
-  background: var(--surface-soft) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-/* 8. Purge local-galaxy decoration assets completely */
-:root[data-theme="creative-mode"] .topbar::after,
-:root[data-theme="creative-mode"] .search-shell::before,
-:root[data-theme="creative-mode"] .group-tabs button.selected::before,
-:root[data-theme="creative-mode"] .primary-action::after,
-:root[data-theme="creative-mode"] .status-card::after,
-:root[data-theme="creative-mode"] .settings-menu::after,
-:root[data-theme="creative-mode"] .logs-panel::before,
-:root[data-theme="creative-mode"] .resource-panel::after,
-:root[data-theme="creative-mode"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
 /* ==========================================
    GLOBAL SETTINGS MODAL CONTAINER
    ========================================== */
@@ -5083,103 +4905,6 @@ kbd {
   max-height: 90vh !important;
   display: flex !important;
   flex-direction: column !important;
-}
-
-/* ==========================================
-   CREATIVE MODE RED/GREEN & SPACING ENHANCEMENTS
-   ========================================== */
-
-/* Spacing between "详情" and "停用/启用" switch button */
-:root[data-theme="creative-mode"] .switch-button {
-  margin-left: 12px !important;
-}
-
-/* Settings Modal Overrides */
-:root[data-theme="creative-mode"] .settings-modal-panel {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-elevated) !important;
-  background: var(--bg) !important;
-  border-radius: var(--radius) !important;
-}
-
-/* Red/Green Scrollbar Styling */
-:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb {
-  background: var(--accent) !important; /* Green scrollbar */
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-2) !important; /* Pink scrollbar on hover */
-}
-
-/* KPI Card Number Color Rotation */
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(1) strong {
-  color: var(--accent-2) !important; /* Pink/Red for total resources */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(2) strong {
-  color: var(--accent) !important; /* Green for enabled plugins */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(3) strong {
-  color: var(--accent-3) !important; /* Orange/Red for logs/warnings */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(4) strong {
-  color: var(--warning) !important; /* Yellow for others */
-}
-
-/* Brand logo and text color adjustments */
-:root[data-theme="creative-mode"] .brand-orbit {
-  background: var(--accent-2) !important; /* Pink background for logo */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .brand-mark span {
-  color: var(--accent) !important; /* Green subtitle "Desktop" */
-  font-weight: 800 !important;
-}
-
-/* Favorite stars color in main interface */
-:root[data-theme="creative-mode"] .favorite-action.is-favorite {
-  color: var(--accent-2) !important; /* Pink favorite star */
-}
-
-/* Hovering resource icons triggers pink background micro-animation */
-:root[data-theme="creative-mode"] .resource-row:hover .resource-icon {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-}
-
-/* Creative Mode Card hover state color change */
-:root[data-theme="creative-mode"] .resource-row:hover:not(.placeholder):not(.dragging) {
-  background: #f7f0d5 !important;
-}
-
-/* Creative Mode action buttons hover states */
-:root[data-theme="creative-mode"] .tile-actions button {
-  border-right: 2px solid var(--line) !important;
-  color: var(--line) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:hover {
-  color: #ffffff !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(1):hover {
-  background: var(--warning) !important; /* Yellow for favorite */
-  color: #000000 !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(2):hover {
-  background: var(--accent) !important; /* Green for edit */
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(3):hover {
-  background: var(--danger) !important; /* Red/Orange for delete */
 }
 
 /* ==========================================
@@ -5195,2008 +4920,6 @@ kbd {
 
 .plugin-card.is-disabled .switch-button {
   border-style: solid !important;
-}
-
-/* ==========================================
-   CREATIVE MODE THEME (NEO-BRUTALIST STYLE)
-   ========================================== */
-
-/* 1. Typography Overrides */
-:root[data-theme="creative-mode"] h1,
-:root[data-theme="creative-mode"] h2,
-:root[data-theme="creative-mode"] h3,
-:root[data-theme="creative-mode"] .topbar h1,
-:root[data-theme="creative-mode"] .setting-card h2,
-:root[data-theme="creative-mode"] .panel-card h2,
-:root[data-theme="creative-mode"] .modal-head h2 {
-  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.02em !important;
-  font-weight: 900 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .kpi-card strong {
-  font-family: var(--font-title), "Archivo Black", Impact, sans-serif !important;
-  font-weight: 900 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] body,
-:root[data-theme="creative-mode"] button,
-:root[data-theme="creative-mode"] input,
-:root[data-theme="creative-mode"] select,
-:root[data-theme="creative-mode"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme="creative-mode"] .brand-mark strong,
-:root[data-theme="creative-mode"] .brand-mark span {
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme="creative-mode"] .eyebrow {
-  color: var(--accent-3) !important;
-  font-family: var(--font-mono), monospace !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.05em !important;
-}
-
-/* 2. Global Containers & Cards (Borders & Shadows) */
-:root[data-theme="creative-mode"] .sidebar {
-  background: var(--bg) !important;
-  border-right: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .kpi-card,
-:root[data-theme="creative-mode"] .surface-panel,
-:root[data-theme="creative-mode"] .setting-card,
-:root[data-theme="creative-mode"] .panel-card,
-:root[data-theme="creative-mode"] .status-card,
-:root[data-theme="creative-mode"] .settings-menu,
-:root[data-theme="creative-mode"] .about-stats span,
-:root[data-theme="creative-mode"] .demo-box,
-:root[data-theme="creative-mode"] .resource-row,
-:root[data-theme="creative-mode"] .toast-line,
-:root[data-theme="creative-mode"] .batch-toolbar {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--surface) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .mini-panel {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .mini-panel strong {
-  color: var(--accent-3) !important;
-  font-family: var(--font-mono), monospace !important;
-}
-
-/* 3. Interactive Cards Hover & Tactile Press */
-:root[data-theme="creative-mode"] .resource-row:hover:not(.placeholder):not(.dragging) {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
-  box-shadow: 6px 6px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-row:active {
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-row.selected {
-  border-color: var(--accent-3) !important;
-  background: var(--surface-soft) !important;
-}
-
-/* 4. Action Buttons & Input Elements */
-:root[data-theme="creative-mode"] .primary-action {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  text-shadow: none !important;
-  background-image: none !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .primary-action:hover {
-  background: var(--accent-2) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="creative-mode"] .primary-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action,
-:root[data-theme="creative-mode"] .wide-command {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action:hover,
-:root[data-theme="creative-mode"] .wide-command:hover {
-  background: var(--surface-soft) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .secondary-action:active,
-:root[data-theme="creative-mode"] .wide-command:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .danger-action {
-  background: var(--danger) !important; /* Orange/Red */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .danger-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  font-weight: 700 !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button:hover {
-  background: var(--surface-soft) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on {
-  background: var(--accent) !important; /* Green */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on:hover {
-  background: var(--accent) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: #ffffff !important;
-}
-
-:root[data-theme="creative-mode"] .switch-button.on:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-
-/* 5. Navigation Rails, Group Tabs & Menu Buttons */
-:root[data-theme="creative-mode"] .group-tabs button {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  margin-right: 8px !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="creative-mode"] .group-tabs button:hover:not(.selected) {
-  background: var(--surface-soft) !important;
-  transform: translate(-1px, -1px) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .group-tabs button.selected {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-  box-shadow: none !important;
-  transform: translate(2px, 2px) !important;
-}
-
-:root[data-theme="creative-mode"] .settings-menu button.active {
-  background: var(--accent) !important; /* Green */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .rail-button.active {
-  background: var(--accent) !important; /* Green */
-  border: 2px solid var(--line) !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="creative-mode"] .rail-button:hover,
-:root[data-theme="creative-mode"] .settings-menu button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-  border: 2px solid var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .window-controls button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-}
-
-/* 6. Inputs & Search Fields */
-:root[data-theme="creative-mode"] .setting-list input,
-:root[data-theme="creative-mode"] .setting-list select,
-:root[data-theme="creative-mode"] .form-grid input,
-:root[data-theme="creative-mode"] .form-grid select,
-:root[data-theme="creative-mode"] .form-grid textarea,
-:root[data-theme="creative-mode"] .backup-panel textarea,
-:root[data-theme="creative-mode"] .dialog-body input,
-:root[data-theme="creative-mode"] .dialog-body select {
-  border: 2px solid var(--line) !important;
-  background: var(--surface) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] .search-shell {
-  border: 2px solid var(--line) !important;
-  background: var(--surface) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="creative-mode"] .search-shell:focus-within {
-  border-color: var(--line-focus) !important; /* Orange */
-}
-
-:root[data-theme="creative-mode"] kbd {
-  background: var(--surface-soft) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="creative-mode"] input:focus-visible,
-:root[data-theme="creative-mode"] select:focus-visible,
-:root[data-theme="creative-mode"] textarea:focus-visible {
-  outline: 2px solid var(--line-focus) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme="creative-mode"] option {
-  background: var(--surface) !important;
-  color: var(--text) !important;
-}
-
-/* 7. Brand Orbit, Icons & Utilities */
-:root[data-theme="creative-mode"] .brand-orbit {
-  background: var(--surface) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--accent-3) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .resource-icon,
-:root[data-theme="creative-mode"] .result-icon,
-:root[data-theme="creative-mode"] .status-icon {
-  background: var(--surface-soft) !important;
-  background-image: none !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] .path-list code {
-  background: var(--surface-soft) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-/* 8. Purge local-galaxy decoration assets completely */
-:root[data-theme="creative-mode"] .topbar::after,
-:root[data-theme="creative-mode"] .search-shell::before,
-:root[data-theme="creative-mode"] .group-tabs button.selected::before,
-:root[data-theme="creative-mode"] .primary-action::after,
-:root[data-theme="creative-mode"] .status-card::after,
-:root[data-theme="creative-mode"] .settings-menu::after,
-:root[data-theme="creative-mode"] .logs-panel::before,
-:root[data-theme="creative-mode"] .resource-panel::after,
-:root[data-theme="creative-mode"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
-/* ==========================================
-   GLOBAL SETTINGS MODAL CONTAINER
-   ========================================== */
-.settings-modal-panel {
-  width: min(960px, calc(100vw - 32px)) !important;
-  height: min(700px, calc(100vh - 32px)) !important;
-  max-width: 95vw !important;
-  max-height: 90vh !important;
-  display: flex !important;
-  flex-direction: column !important;
-}
-
-/* ==========================================
-   CREATIVE MODE RED/GREEN & SPACING ENHANCEMENTS
-   ========================================== */
-
-/* Spacing between "详情" and "停用/启用" switch button */
-:root[data-theme="creative-mode"] .switch-button {
-  margin-left: 12px !important;
-}
-
-/* Settings Modal Overrides */
-:root[data-theme="creative-mode"] .settings-modal-panel {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-elevated) !important;
-  background: var(--bg) !important;
-  border-radius: var(--radius) !important;
-}
-
-/* Red/Green Scrollbar Styling */
-:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb {
-  background: var(--accent) !important; /* Green scrollbar */
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="creative-mode"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-2) !important; /* Pink scrollbar on hover */
-}
-
-/* KPI Card Number Color Rotation */
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(1) strong {
-  color: var(--accent-2) !important; /* Pink/Red for total resources */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(2) strong {
-  color: var(--accent) !important; /* Green for enabled plugins */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(3) strong {
-  color: var(--accent-3) !important; /* Orange/Red for logs/warnings */
-}
-
-:root[data-theme="creative-mode"] .kpi-grid > :nth-child(4) strong {
-  color: var(--warning) !important; /* Yellow for others */
-}
-
-/* Brand logo and text color adjustments */
-:root[data-theme="creative-mode"] .brand-orbit {
-  background: var(--accent-2) !important; /* Pink background for logo */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="creative-mode"] .brand-mark span {
-  color: var(--accent) !important; /* Green subtitle "Desktop" */
-  font-weight: 800 !important;
-}
-
-/* Favorite stars color in main interface */
-:root[data-theme="creative-mode"] .favorite-action.is-favorite {
-  color: var(--accent-2) !important; /* Pink favorite star */
-}
-
-/* Hovering resource icons triggers pink background micro-animation */
-:root[data-theme="creative-mode"] .resource-row:hover .resource-icon {
-  background: var(--accent-2) !important; /* Pink */
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-}
-
-/* Creative Mode Card hover state color change */
-:root[data-theme="creative-mode"] .resource-row:hover {
-  background: #f7f0d5 !important;
-}
-
-/* Creative Mode action buttons hover states */
-:root[data-theme="creative-mode"] .tile-actions button {
-  border-right: 2px solid var(--line) !important;
-  color: var(--line) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:hover {
-  color: #ffffff !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(1):hover {
-  background: var(--warning) !important; /* Yellow for favorite */
-  color: #000000 !important;
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(2):hover {
-  background: var(--accent) !important; /* Green for edit */
-}
-:root[data-theme="creative-mode"] .tile-actions button:nth-child(3):hover {
-  background: var(--danger) !important; /* Red/Orange for delete */
-}
-
-/* ==========================================
-   GLOBAL ENGINE PLUGIN DISABLED STYLING
-   ========================================== */
-.plugin-card.is-disabled {
-  opacity: 0.55 !important;
-  border-style: dashed !important;
-  transition:
-    opacity var(--motion-base) var(--ease-standard),
-    border-style var(--motion-base) var(--ease-standard) !important;
-}
-
-.plugin-card.is-disabled .switch-button {
-  border-style: solid !important;
-}
-
-/* ==========================================
-   AURORA FOCUS THEME (GROVE ORGANIC STYLE)
-   ========================================== */
-
-/* 1. Typography Overrides */
-:root[data-theme="aurora-focus"] h1,
-:root[data-theme="aurora-focus"] h2,
-:root[data-theme="aurora-focus"] h3,
-:root[data-theme="aurora-focus"] .topbar h1,
-:root[data-theme="aurora-focus"] .setting-card h2,
-:root[data-theme="aurora-focus"] .panel-card h2,
-:root[data-theme="aurora-focus"] .modal-head h2 {
-  font-family: var(--font-title), Georgia, "Playfair Display", serif !important;
-  letter-spacing: 0.01em !important;
-  font-weight: 600 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] .kpi-card strong {
-  font-family: var(--font-title), Georgia, serif !important;
-  font-weight: 600 !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] body,
-:root[data-theme="aurora-focus"] button,
-:root[data-theme="aurora-focus"] input,
-:root[data-theme="aurora-focus"] select,
-:root[data-theme="aurora-focus"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme="aurora-focus"] .brand-mark strong,
-:root[data-theme="aurora-focus"] .brand-mark span {
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme="aurora-focus"] .eyebrow {
-  color: var(--accent) !important;
-  font-family: var(--font-ui), sans-serif !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-}
-
-/* 2. Containers & Cards (Borders & Shadows) */
-:root[data-theme="aurora-focus"] .sidebar {
-  background: var(--bg-deep) !important;
-  border-right: 1px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="aurora-focus"] .kpi-card,
-:root[data-theme="aurora-focus"] .surface-panel,
-:root[data-theme="aurora-focus"] .setting-card,
-:root[data-theme="aurora-focus"] .panel-card,
-:root[data-theme="aurora-focus"] .status-card,
-:root[data-theme="aurora-focus"] .settings-menu,
-:root[data-theme="aurora-focus"] .about-stats span,
-:root[data-theme="aurora-focus"] .demo-box,
-:root[data-theme="aurora-focus"] .resource-row,
-:root[data-theme="aurora-focus"] .toast-line,
-:root[data-theme="aurora-focus"] .batch-toolbar {
-  border: 1px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--surface) !important;
-}
-
-:root[data-theme="aurora-focus"] .mini-panel {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="aurora-focus"] .mini-panel strong {
-  color: var(--accent) !important;
-  font-family: var(--font-mono), monospace !important;
-}
-
-/* 3. Interactive Cards Hover & Selected States */
-:root[data-theme="aurora-focus"] .resource-row:hover {
-  background: var(--surface-2) !important;
-  border-color: var(--line-strong) !important;
-}
-
-:root[data-theme="aurora-focus"] .resource-row.selected {
-  border-color: var(--accent) !important;
-  background: var(--surface-3) !important;
-}
-
-/* 4. Action Buttons & Input Elements */
-:root[data-theme="aurora-focus"] .primary-action {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--accent) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-  background-image: none !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="aurora-focus"] .primary-action:hover {
-  background: #a8422d !important;
-  border-color: #a8422d !important;
-}
-
-:root[data-theme="aurora-focus"] .primary-action:active {
-  background: #8e3523 !important;
-  border-color: #8e3523 !important;
-}
-
-:root[data-theme="aurora-focus"] .secondary-action,
-:root[data-theme="aurora-focus"] .wide-command {
-  background: var(--surface-2) !important;
-  border: 1px solid var(--line-strong) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="aurora-focus"] .secondary-action:hover,
-:root[data-theme="aurora-focus"] .wide-command:hover {
-  background: var(--surface-3) !important;
-  border-color: var(--accent) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] .secondary-action:active,
-:root[data-theme="aurora-focus"] .wide-command:active {
-  background: var(--surface-soft) !important;
-}
-
-:root[data-theme="aurora-focus"] .danger-action {
-  background: var(--danger) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--danger) !important;
-}
-
-:root[data-theme="aurora-focus"] .danger-action:hover {
-  background: #a8422d !important;
-  border-color: #a8422d !important;
-}
-
-:root[data-theme="aurora-focus"] .switch-button {
-  background: var(--surface-2) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--soft) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="aurora-focus"] .switch-button:hover {
-  background: var(--surface-3) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] .switch-button.on {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--accent) !important;
-}
-
-:root[data-theme="aurora-focus"] .switch-button.on:hover {
-  background: #a8422d !important;
-  border-color: #a8422d !important;
-}
-
-/* Spacing between "详情" and "停用/启用" switch button */
-:root[data-theme="aurora-focus"] .switch-button {
-  margin-left: 12px !important;
-}
-
-/* 5. Navigation Rails, Group Tabs & Menu Buttons */
-:root[data-theme="aurora-focus"] .group-tabs button {
-  background: var(--surface-2) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--soft) !important;
-  margin-right: 8px !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="aurora-focus"] .group-tabs button:hover:not(.selected) {
-  background: var(--surface-3) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] .group-tabs button.selected {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border-color: var(--accent) !important;
-}
-
-:root[data-theme="aurora-focus"] .settings-menu button.active {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--accent) !important;
-}
-
-:root[data-theme="aurora-focus"] .rail-button.active {
-  background: var(--accent) !important;
-  border: 1px solid var(--accent) !important;
-  color: #ffffff !important;
-}
-
-:root[data-theme="aurora-focus"] .rail-button:hover,
-:root[data-theme="aurora-focus"] .settings-menu button:hover {
-  background: var(--surface-2) !important;
-  color: var(--text) !important;
-  border: 1px solid var(--line) !important;
-}
-
-:root[data-theme="aurora-focus"] .window-controls button:hover {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-}
-
-/* 6. Inputs & Search Fields */
-:root[data-theme="aurora-focus"] .setting-list input,
-:root[data-theme="aurora-focus"] .setting-list select,
-:root[data-theme="aurora-focus"] .form-grid input,
-:root[data-theme="aurora-focus"] .form-grid select,
-:root[data-theme="aurora-focus"] .form-grid textarea,
-:root[data-theme="aurora-focus"] .backup-panel textarea,
-:root[data-theme="aurora-focus"] .dialog-body input,
-:root[data-theme="aurora-focus"] .dialog-body select {
-  border: 1px solid var(--line) !important;
-  background: var(--field) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="aurora-focus"] .search-shell {
-  border: 1px solid var(--line) !important;
-  background: var(--field) !important;
-  box-shadow: none !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="aurora-focus"] .search-shell:focus-within {
-  border-color: var(--accent) !important;
-}
-
-:root[data-theme="aurora-focus"] kbd {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="aurora-focus"] input:focus-visible,
-:root[data-theme="aurora-focus"] select:focus-visible,
-:root[data-theme="aurora-focus"] textarea:focus-visible {
-  outline: 1px solid var(--accent) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme="aurora-focus"] option {
-  background: var(--bg-deep) !important;
-  color: var(--text) !important;
-}
-
-/* 7. Brand, Icons & Utilities */
-:root[data-theme="aurora-focus"] .brand-orbit {
-  background: var(--surface-2) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--accent) !important;
-}
-
-:root[data-theme="aurora-focus"] .brand-mark span {
-  color: var(--accent) !important;
-  font-weight: 600 !important;
-}
-
-:root[data-theme="aurora-focus"] .resource-icon,
-:root[data-theme="aurora-focus"] .result-icon,
-:root[data-theme="aurora-focus"] .status-icon {
-  background: var(--surface-2) !important;
-  background-image: none !important;
-  border: 1px solid var(--line) !important;
-  color: var(--accent) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="aurora-focus"] .path-list code {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-/* 8. Purge local-galaxy decoration assets completely */
-:root[data-theme="aurora-focus"] .topbar::after,
-:root[data-theme="aurora-focus"] .search-shell::before,
-:root[data-theme="aurora-focus"] .group-tabs button.selected::before,
-:root[data-theme="aurora-focus"] .primary-action::after,
-:root[data-theme="aurora-focus"] .status-card::after,
-:root[data-theme="aurora-focus"] .settings-menu::after,
-:root[data-theme="aurora-focus"] .logs-panel::before,
-:root[data-theme="aurora-focus"] .resource-panel::after,
-:root[data-theme="aurora-focus"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
-/* 9. Settings Modal Panel Overrides */
-:root[data-theme="aurora-focus"] .settings-modal-panel {
-  border: 1px solid var(--line) !important;
-  box-shadow: var(--shadow-elevated) !important;
-  background: var(--bg) !important;
-  border-radius: var(--radius) !important;
-}
-
-/* 10. Scrollbar overrides */
-:root[data-theme="aurora-focus"] ::-webkit-scrollbar-thumb {
-  background: var(--accent) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="aurora-focus"] ::-webkit-scrollbar-thumb:hover {
-  background: #a8422d !important;
-}
-
-/* 11. KPI counters color mapping */
-:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(1) strong {
-  color: var(--accent) !important; /* Rust red */
-}
-
-:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(2) strong {
-  color: var(--ok) !important; /* Green */
-}
-
-:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(3) strong {
-  color: var(--warning) !important; /* Gold */
-}
-
-:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(4) strong {
-  color: var(--muted) !important;
-}
-
-/* 12. Favorite stars color */
-:root[data-theme="aurora-focus"] .favorite-action.is-favorite {
-  color: var(--accent) !important;
-}
-
-/* 13. Hover icon micro-animation */
-:root[data-theme="aurora-focus"] .resource-row:hover .resource-icon {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border-color: var(--accent) !important;
-}
-
-/* ==========================================
-   PEOPLE'S PLATFORM THEME (ACTIVE POSTER STYLE)
-   ========================================== */
-
-/* 1. Typography Overrides */
-:root[data-theme="ink-blue"] h1,
-:root[data-theme="ink-blue"] h2,
-:root[data-theme="ink-blue"] h3,
-:root[data-theme="ink-blue"] .setting-card h2,
-:root[data-theme="ink-blue"] .panel-card h2,
-:root[data-theme="ink-blue"] .modal-head h2 {
-  font-family: var(--font-title), "Alfa Slab One", Impact, sans-serif !important;
-  font-weight: 900 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.03em !important;
-  text-shadow: 2px 2px 0 var(--accent-2) !important; /* Red offset shadow */
-  color: var(--accent) !important; /* Orange text */
-}
-
-:root[data-theme="ink-blue"] .topbar h1 {
-  color: var(--accent-3) !important; /* Royal Blue */
-  text-shadow: 2px 2px 0 var(--accent) !important; /* Orange shadow */
-}
-
-:root[data-theme="ink-blue"] .kpi-card strong {
-  font-family: var(--font-title), "Alfa Slab One", Impact, sans-serif !important;
-  font-weight: 900 !important;
-  text-shadow: 2px 2px 0 var(--accent-2) !important;
-  color: var(--accent) !important;
-}
-
-:root[data-theme="ink-blue"] body,
-:root[data-theme="ink-blue"] button,
-:root[data-theme="ink-blue"] input,
-:root[data-theme="ink-blue"] select,
-:root[data-theme="ink-blue"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme="ink-blue"] .brand-mark strong,
-:root[data-theme="ink-blue"] .brand-mark span {
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme="ink-blue"] .eyebrow {
-  font-family: "Caveat", cursive !important;
-  font-size: 1.35rem !important;
-  font-weight: 700 !important;
-  color: var(--accent) !important;
-  text-transform: none !important;
-  letter-spacing: 0.02em !important;
-  margin-bottom: 2px !important;
-}
-
-/* 2. Containers & Cards (Borders & Shadows) */
-:root[data-theme="ink-blue"] .sidebar {
-  background: var(--bg-deep) !important; /* Cream */
-  border-right: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="ink-blue"] .sidebar .rail-button {
-  color: var(--line) !important; /* Dark charcoal text */
-}
-
-/* Base layouts (Cream background) */
-:root[data-theme="ink-blue"] .surface-panel,
-:root[data-theme="ink-blue"] .settings-modal-panel,
-:root[data-theme="ink-blue"] .settings-menu {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--bg-deep) !important; /* Cream */
-  color: var(--line) !important; /* Charcoal text */
-}
-
-/* Ensure settings modal wrapper is centered with cream base */
-:root[data-theme="ink-blue"] .settings-modal-panel {
-  background: var(--bg) !important;
-  box-shadow: var(--shadow-elevated) !important;
-}
-
-/* Titles inside cream containers (Royal Blue with orange text shadow) */
-:root[data-theme="ink-blue"] .surface-panel h2,
-:root[data-theme="ink-blue"] .settings-modal-panel h2,
-:root[data-theme="ink-blue"] .settings-modal-panel .modal-head h2 {
-  color: var(--accent-3) !important; /* Royal Blue */
-  text-shadow: 2px 2px 0 var(--accent) !important; /* Orange shadow */
-}
-
-/* Muted text inside cream containers */
-:root[data-theme="ink-blue"] .surface-panel p,
-:root[data-theme="ink-blue"] .surface-panel span,
-:root[data-theme="ink-blue"] .surface-panel small,
-:root[data-theme="ink-blue"] .settings-modal-panel p,
-:root[data-theme="ink-blue"] .settings-modal-panel span,
-:root[data-theme="ink-blue"] .settings-modal-panel small,
-:root[data-theme="ink-blue"] .settings-modal-panel .eyebrow {
-  color: var(--line) !important;
-  opacity: 0.8 !important;
-}
-
-:root[data-theme="ink-blue"] .settings-modal-panel .eyebrow {
-  opacity: 1 !important;
-  font-family: "Caveat", cursive !important;
-  color: var(--accent) !important;
-}
-
-/* Card panels (Royal Blue background) */
-:root[data-theme="ink-blue"] .kpi-card,
-:root[data-theme="ink-blue"] .setting-card,
-:root[data-theme="ink-blue"] .panel-card,
-:root[data-theme="ink-blue"] .status-card,
-:root[data-theme="ink-blue"] .about-stats span,
-:root[data-theme="ink-blue"] .demo-box,
-:root[data-theme="ink-blue"] .resource-row,
-:root[data-theme="ink-blue"] .toast-line,
-:root[data-theme="ink-blue"] .batch-toolbar {
-  border: 2px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--surface) !important; /* Royal Blue */
-  color: var(--text) !important;
-}
-
-:root[data-theme="ink-blue"] .setting-card p,
-:root[data-theme="ink-blue"] .panel-card p,
-:root[data-theme="ink-blue"] .status-card p,
-:root[data-theme="ink-blue"] .plugin-card span,
-:root[data-theme="ink-blue"] .plugin-card small,
-:root[data-theme="ink-blue"] .kpi-card em,
-:root[data-theme="ink-blue"] .about-stats em {
-  color: var(--soft) !important; /* Cream text */
-  opacity: 1 !important;
-}
-
-:root[data-theme="ink-blue"] .mini-panel {
-  background: var(--bg-deep) !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .mini-panel strong {
-  color: var(--accent-2) !important; /* Red counter */
-  font-family: var(--font-mono), monospace !important;
-}
-
-/* 3. Interactive Cards Hover & Tactile Press */
-/* Hovering card pops up to cream with royal blue/charcoal text and red offset shadow */
-:root[data-theme="ink-blue"] .resource-row:hover:not(.placeholder):not(.dragging) {
-  background: var(--bg) !important;
-  border-color: var(--line) !important;
-  color: var(--line) !important;
-  box-shadow: 6px 6px 0px var(--accent-2) !important; /* Red shadow */
-}
-
-:root[data-theme="ink-blue"] .resource-row:hover strong {
-  color: var(--accent-3) !important; /* Royal blue */
-}
-
-:root[data-theme="ink-blue"] .resource-row:hover small,
-:root[data-theme="ink-blue"] .resource-row:hover em {
-  color: var(--line) !important; /* Charcoal */
-}
-
-:root[data-theme="ink-blue"] .resource-row:active {
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .resource-row.selected {
-  border-color: var(--accent) !important;
-  background: var(--surface-2) !important;
-}
-
-/* Card Action Buttons styling inside card */
-:root[data-theme="ink-blue"] .tile-actions {
-  border-top: 2px solid rgba(255, 255, 255, 0.15) !important;
-}
-
-:root[data-theme="ink-blue"] .tile-actions button {
-  border-right: 2px solid rgba(255, 255, 255, 0.15) !important;
-  color: rgba(255, 255, 255, 0.8) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="ink-blue"] .tile-actions button:last-child {
-  border-right-color: transparent !important;
-}
-
-/* Card Action Buttons styling inside card (hovered card) */
-:root[data-theme="ink-blue"] .resource-row:hover .tile-actions {
-  border-top-color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .resource-row:hover .tile-actions button {
-  border-right-color: var(--line) !important;
-  color: var(--line) !important;
-}
-
-/* Individual card action button hover glow states */
-:root[data-theme="ink-blue"] .tile-actions button:nth-child(1):hover {
-  background: var(--accent) !important; /* Orange */
-  color: #ffffff !important;
-}
-
-:root[data-theme="ink-blue"] .tile-actions button:nth-child(2):hover {
-  background: #facc15 !important; /* Gold */
-  color: #ffffff !important;
-}
-
-:root[data-theme="ink-blue"] .tile-actions button:nth-child(3):hover {
-  background: var(--accent-2) !important; /* Red */
-  color: #ffffff !important;
-}
-
-/* 4. Action Buttons & Input Elements */
-:root[data-theme="ink-blue"] .primary-action {
-  background: var(--accent) !important; /* Orange */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--accent-2) !important; /* Red shadow */
-  text-shadow: none !important;
-  background-image: none !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="ink-blue"] .primary-action:hover {
-  background: var(--accent) !important;
-  box-shadow: 4px 4px 0px var(--accent-2) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="ink-blue"] .primary-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--accent-2) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action,
-:root[data-theme="ink-blue"] .wide-command {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action svg,
-:root[data-theme="ink-blue"] .wide-command svg,
-:root[data-theme="ink-blue"] .wide-command::after {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action span,
-:root[data-theme="ink-blue"] .wide-command span,
-:root[data-theme="ink-blue"] .toolbar-btn span,
-:root[data-theme="ink-blue"] .toolbar-btn {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action:hover,
-:root[data-theme="ink-blue"] .wide-command:hover {
-  background: var(--bg) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action:hover svg,
-:root[data-theme="ink-blue"] .wide-command:hover svg,
-:root[data-theme="ink-blue"] .wide-command:hover::after {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action:active,
-:root[data-theme="ink-blue"] .wide-command:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .secondary-action:disabled,
-:root[data-theme="ink-blue"] .wide-command:disabled {
-  opacity: 0.4 !important;
-}
-
-:root[data-theme="ink-blue"] .danger-action {
-  background: var(--danger) !important; /* Red */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .danger-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--line) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  font-weight: 700 !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button:hover {
-  background: var(--bg) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button.on {
-  background: var(--accent) !important; /* Orange */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 3px 3px 0px var(--accent-2) !important; /* Red shadow */
-}
-
-:root[data-theme="ink-blue"] .switch-button.on:hover {
-  background: var(--accent) !important;
-  box-shadow: 4px 4px 0px var(--accent-2) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button.on:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--accent-2) !important;
-}
-
-:root[data-theme="ink-blue"] .switch-button {
-  margin-left: 12px !important;
-}
-
-/* 5. Navigation Rails, Group Tabs & Menu Buttons */
-:root[data-theme="ink-blue"] .group-tabs button {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--line) !important;
-  margin-right: 8px !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="ink-blue"] .group-tabs button:hover:not(.selected) {
-  background: var(--bg) !important;
-  transform: translate(-1px, -1px) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .group-tabs button.selected {
-  background: var(--accent) !important; /* Orange */
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-  box-shadow: none !important;
-  transform: translate(2px, 2px) !important;
-}
-
-:root[data-theme="ink-blue"] .settings-menu button {
-  color: var(--line) !important; /* Charcoal on cream settings rail */
-}
-
-:root[data-theme="ink-blue"] .settings-menu button.active {
-  background: var(--accent) !important; /* Orange */
-  color: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="ink-blue"] .rail-button.active {
-  background: var(--accent-3) !important; /* Royal Blue */
-  border: 2px solid var(--line) !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="ink-blue"] .rail-button:hover,
-:root[data-theme="ink-blue"] .settings-menu button:hover {
-  background: rgba(24, 24, 26, 0.08) !important;
-}
-
-:root[data-theme="ink-blue"] .window-controls button {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .window-controls button:hover {
-  background: rgba(24, 24, 26, 0.08) !important;
-}
-
-/* 6. Inputs & Search Fields */
-:root[data-theme="ink-blue"] .setting-list input,
-:root[data-theme="ink-blue"] .setting-list select,
-:root[data-theme="ink-blue"] .form-grid input,
-:root[data-theme="ink-blue"] .form-grid select,
-:root[data-theme="ink-blue"] .form-grid textarea,
-:root[data-theme="ink-blue"] .backup-panel textarea,
-:root[data-theme="ink-blue"] .dialog-body input,
-:root[data-theme="ink-blue"] .dialog-body select {
-  border: 2px solid var(--line) !important;
-  background: #ffffff !important;
-  color: var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="ink-blue"] .search-shell {
-  border: 2px solid var(--line) !important;
-  background: #ffffff !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="ink-blue"] .search-shell:focus-within {
-  border-color: var(--accent) !important;
-}
-
-:root[data-theme="ink-blue"] .search-shell input,
-:root[data-theme="ink-blue"] .palette-input input,
-:root[data-theme="ink-blue"] .import-search-bar input {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .search-shell input::placeholder,
-:root[data-theme="ink-blue"] .palette-input input::placeholder,
-:root[data-theme="ink-blue"] .import-search-bar input::placeholder {
-  color: rgba(24, 24, 26, 0.45) !important;
-}
-
-:root[data-theme="ink-blue"] .search-shell svg,
-:root[data-theme="ink-blue"] .palette-input svg,
-:root[data-theme="ink-blue"] .import-search-bar svg {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] kbd {
-  background: var(--bg) !important;
-  border: 2px solid var(--line) !important;
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] input:focus-visible,
-:root[data-theme="ink-blue"] select:focus-visible,
-:root[data-theme="ink-blue"] textarea:focus-visible {
-  outline: 2px solid var(--accent) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme="ink-blue"] option {
-  background: #ffffff !important;
-  color: #18181a !important;
-}
-
-/* 7. Brand, Icons & Utilities */
-:root[data-theme="ink-blue"] .brand-orbit {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  color: var(--accent-3) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .brand-mark strong {
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .brand-mark span {
-  color: var(--accent-3) !important; /* Royal Blue */
-  font-weight: 800 !important;
-}
-
-:root[data-theme="ink-blue"] .resource-icon,
-:root[data-theme="ink-blue"] .result-icon,
-:root[data-theme="ink-blue"] .status-icon {
-  background: #ffffff !important;
-  background-image: none !important;
-  border: 2px solid var(--line) !important;
-  color: var(--accent-3) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .path-list code {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  color: var(--line) !important;
-}
-
-:root[data-theme="ink-blue"] .context-menu button {
-  color: var(--line) !important;
-}
-
-/* 8. Purge local-galaxy decoration assets completely */
-:root[data-theme="ink-blue"] .topbar::after,
-:root[data-theme="ink-blue"] .search-shell::before,
-:root[data-theme="ink-blue"] .group-tabs button.selected::before,
-:root[data-theme="ink-blue"] .primary-action::after,
-:root[data-theme="ink-blue"] .status-card::after,
-:root[data-theme="ink-blue"] .settings-menu::after,
-:root[data-theme="ink-blue"] .logs-panel::before,
-:root[data-theme="ink-blue"] .resource-panel::after,
-:root[data-theme="ink-blue"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
-/* 9. Settings Modal Panel Overrides */
-:root[data-theme="ink-blue"] .settings-modal-panel {
-  background: var(--accent-3) !important; /* Royal Blue */
-  border: 2px solid var(--line) !important;
-  color: #ffffff !important; /* White text on blue settings */
-  box-shadow: 8px 8px 0 var(--accent-2) !important; /* Red offset shadow */
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="ink-blue"] .settings-page-grid p,
-:root[data-theme="ink-blue"] .settings-page-grid span,
-:root[data-theme="ink-blue"] .about-stats span,
-:root[data-theme="ink-blue"] .theme-card small,
-:root[data-theme="ink-blue"] .setting-card p {
-  color: var(--soft) !important; /* Cream text on blue settings */
-}
-
-/* 10. Scrollbar overrides */
-:root[data-theme="ink-blue"] ::-webkit-scrollbar-thumb {
-  background: var(--accent) !important; /* Orange scrollbar */
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="ink-blue"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-2) !important; /* Red on hover */
-}
-
-/* 11. KPI counters color mapping */
-:root[data-theme="ink-blue"] .kpi-grid > :nth-child(1) strong {
-  color: var(--accent) !important; /* Orange */
-}
-
-:root[data-theme="ink-blue"] .kpi-grid > :nth-child(2) strong {
-  color: #ffffff !important;
-}
-
-:root[data-theme="ink-blue"] .kpi-grid > :nth-child(3) strong {
-  color: var(--accent-2) !important; /* Red */
-}
-
-:root[data-theme="ink-blue"] .kpi-grid > :nth-child(4) strong {
-  color: var(--accent) !important;
-}
-
-/* 12. Favorite stars color */
-:root[data-theme="ink-blue"] .favorite-action.is-favorite {
-  color: var(--accent) !important; /* Orange favorite star */
-}
-
-/* 13. Hover icon micro-animation */
-:root[data-theme="ink-blue"] .resource-row:hover .resource-icon {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-}
-
-
-/* ==========================================
-   ZENTOU WIREFRAME THEME (orbit-dark)
-   ========================================== */
-
-/* 1. Global Background Grid & Typography */
-:root[data-theme="orbit-dark"] body:not(.bubble-body):not(.bubble-menu-body),
-:root[data-theme="orbit-dark"] .app-shell,
-:root[data-theme="orbit-dark"] .sidebar {
-  background-color: var(--bg) !important;
-  background-image: 
-    linear-gradient(rgba(180, 150, 120, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(180, 150, 120, 0.07) 1px, transparent 1px) !important;
-  background-size: 20px 20px !important;
-}
-
-:root[data-theme="orbit-dark"] h1,
-:root[data-theme="orbit-dark"] h2,
-:root[data-theme="orbit-dark"] h3,
-:root[data-theme="orbit-dark"] .topbar h1,
-:root[data-theme="orbit-dark"] .setting-card h2,
-:root[data-theme="orbit-dark"] .panel-card h2,
-:root[data-theme="orbit-dark"] .modal-head h2 {
-  font-family: var(--font-title), "Playfair Display", Georgia, serif !important;
-  font-weight: 700 !important;
-  font-style: italic !important;
-  color: var(--text) !important;
-  letter-spacing: 0.01em !important;
-  text-shadow: none !important;
-}
-
-:root[data-theme="orbit-dark"] body,
-:root[data-theme="orbit-dark"] button,
-:root[data-theme="orbit-dark"] input,
-:root[data-theme="orbit-dark"] select,
-:root[data-theme="orbit-dark"] textarea {
-  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
-}
-
-:root[data-theme="orbit-dark"] .eyebrow {
-  font-family: "Caveat", cursive !important;
-  font-weight: 700 !important;
-  font-size: 1.2rem !important;
-  color: var(--accent) !important;
-  letter-spacing: 0.05em !important;
-}
-
-/* 2. Double-line Topbar & Decorators Purge */
-:root[data-theme="orbit-dark"] .topbar {
-  border-bottom: 4px double var(--line) !important;
-  box-shadow: none !important;
-  background: transparent !important;
-}
-
-:root[data-theme="orbit-dark"] .topbar::after,
-:root[data-theme="orbit-dark"] .search-shell::before,
-:root[data-theme="orbit-dark"] .group-tabs button.selected::before,
-:root[data-theme="orbit-dark"] .primary-action::after,
-:root[data-theme="orbit-dark"] .status-card::after,
-:root[data-theme="orbit-dark"] .settings-menu::after,
-:root[data-theme="orbit-dark"] .logs-panel::before,
-:root[data-theme="orbit-dark"] .resource-panel::after,
-:root[data-theme="orbit-dark"] .setting-card::after {
-  display: none !important;
-  content: none !important;
-}
-
-/* 3. Cards & Containers */
-:root[data-theme="orbit-dark"] .kpi-card,
-:root[data-theme="orbit-dark"] .surface-panel,
-:root[data-theme="orbit-dark"] .setting-card,
-:root[data-theme="orbit-dark"] .panel-card,
-:root[data-theme="orbit-dark"] .status-card,
-:root[data-theme="orbit-dark"] .settings-menu,
-:root[data-theme="orbit-dark"] .about-stats span,
-:root[data-theme="orbit-dark"] .demo-box,
-:root[data-theme="orbit-dark"] .resource-row,
-:root[data-theme="orbit-dark"] .toast-line,
-:root[data-theme="orbit-dark"] .batch-toolbar {
-  border: 1px solid var(--line) !important;
-  box-shadow: var(--shadow-card) !important;
-  border-radius: var(--radius) !important;
-  background: var(--surface) !important;
-  transition:
-    transform var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    background var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .mini-panel {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-/* 4. Tabs & Sidebar Buttons (Marker Highlighter) */
-:root[data-theme="orbit-dark"] .group-tabs button {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  margin-right: 8px !important;
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .group-tabs button:hover:not(.selected) {
-  background: #fdf6cf !important;
-  transform: translate(-1px, -1px) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .group-tabs button.selected {
-  background: var(--accent-2) !important; /* Yellow marker */
-  color: #1a1a1a !important;
-  border: 2px solid var(--line) !important;
-  border-style: solid !important;
-  box-shadow: none !important;
-  transform: translate(1px, 1px) !important;
-}
-
-:root[data-theme="orbit-dark"] .settings-menu button.active {
-  background: var(--accent-2) !important;
-  color: #1a1a1a !important;
-  border: 2px solid var(--line) !important;
-  border-style: double !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="orbit-dark"] .rail-button.active {
-  background: var(--accent) !important; /* Orange-red select marker */
-  border: 1px solid var(--line) !important;
-  color: #ffffff !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="orbit-dark"] .rail-button:hover,
-:root[data-theme="orbit-dark"] .settings-menu button:hover {
-  background: #fdf6cf !important;
-  color: var(--text) !important;
-  border: 1px solid var(--line) !important;
-}
-
-/* 5. Resource Rows Hover Details */
-:root[data-theme="orbit-dark"] .resource-row:hover:not(.placeholder):not(.dragging) {
-  background: #fdf6cf !important;
-  border-color: var(--line) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .resource-row:active {
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .resource-row.selected {
-  border-color: var(--accent) !important;
-  background: #fdf2b8 !important;
-}
-
-:root[data-theme="orbit-dark"] .resource-row:hover .resource-icon {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border-color: var(--line) !important;
-}
-
-/* 6. Buttons & Inputs */
-:root[data-theme="orbit-dark"] .primary-action {
-  background: var(--accent) !important; /* Orange-red */
-  color: #ffffff !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  text-shadow: none !important;
-  background-image: none !important;
-  font-weight: 700 !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .primary-action:hover {
-  background: var(--accent) !important;
-  box-shadow: 4px 4px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="orbit-dark"] .primary-action:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .secondary-action,
-:root[data-theme="orbit-dark"] .wide-command {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .secondary-action:hover,
-:root[data-theme="orbit-dark"] .wide-command:hover {
-  background: #fdf6cf !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="orbit-dark"] .secondary-action:active,
-:root[data-theme="orbit-dark"] .wide-command:active {
-  transform: translate(1px, 1px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .danger-action {
-  background: var(--danger) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .danger-action:active {
-  transform: translate(1px, 1px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .switch-button {
-  background: var(--surface) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  color: var(--text) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  font-weight: 700 !important;
-  margin-left: 12px !important;
-  transition:
-    transform var(--motion-instant) var(--ease-standard),
-    box-shadow var(--motion-instant) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .switch-button:hover {
-  background: #fdf6cf !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-:root[data-theme="orbit-dark"] .switch-button:active {
-  transform: translate(1px, 1px) !important;
-  box-shadow: 1px 1px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .switch-button.on {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .switch-button.on:hover {
-  background: var(--accent) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  transform: translate(-1px, -1px) !important;
-}
-
-/* 7. Search shell & Dialog fields */
-:root[data-theme="orbit-dark"] .setting-list input,
-:root[data-theme="orbit-dark"] .setting-list select,
-:root[data-theme="orbit-dark"] .form-grid input,
-:root[data-theme="orbit-dark"] .form-grid select,
-:root[data-theme="orbit-dark"] .form-grid textarea,
-:root[data-theme="orbit-dark"] .backup-panel textarea,
-:root[data-theme="orbit-dark"] .dialog-body input,
-:root[data-theme="orbit-dark"] .dialog-body select {
-  border: 1px solid var(--line) !important;
-  background: var(--surface) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="orbit-dark"] .search-shell {
-  border: 1px solid var(--line) !important;
-  background: var(--surface) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="orbit-dark"] .search-shell:focus-within {
-  border-color: var(--line-focus) !important;
-}
-
-:root[data-theme="orbit-dark"] kbd {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-:root[data-theme="orbit-dark"] input:focus-visible,
-:root[data-theme="orbit-dark"] select:focus-visible,
-:root[data-theme="orbit-dark"] textarea:focus-visible {
-  outline: 2px solid var(--line-focus) !important;
-  box-shadow: var(--focus-ring) !important;
-}
-
-:root[data-theme="orbit-dark"] option {
-  background: var(--surface) !important;
-  color: var(--text) !important;
-}
-
-/* 8. Brand & Icons */
-:root[data-theme="orbit-dark"] .brand-orbit {
-  background: var(--accent) !important;
-  color: #ffffff !important;
-  border: 1px solid var(--line) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-}
-
-:root[data-theme="orbit-dark"] .resource-icon,
-:root[data-theme="orbit-dark"] .result-icon,
-:root[data-theme="orbit-dark"] .status-icon {
-  background: var(--surface-soft) !important;
-  background-image: none !important;
-  border: 1px solid var(--line) !important;
-  color: var(--text) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="orbit-dark"] .path-list code {
-  background: var(--surface-soft) !important;
-  border: 1px solid var(--line) !important;
-  color: var(--text) !important;
-}
-
-/* 9. Settings Modal & Custom Scrollbar */
-:root[data-theme="orbit-dark"] .settings-modal-panel {
-  border: 4px double var(--line) !important;
-  box-shadow: var(--shadow-elevated) !important;
-  background-color: var(--bg) !important;
-  background-image: 
-    linear-gradient(rgba(180, 150, 120, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(180, 150, 120, 0.07) 1px, transparent 1px) !important;
-  background-size: 20px 20px !important;
-  border-radius: var(--radius) !important;
-}
-
-:root[data-theme="orbit-dark"] ::-webkit-scrollbar-thumb {
-  background: var(--accent) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-:root[data-theme="orbit-dark"] ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-2) !important;
-}
-
-/* 10. KPI Cards (Post-it / Sticky Notes Style) */
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card {
-  border: 1px solid var(--line) !important;
-  border-radius: 2px !important;
-  transition:
-    transform var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard) !important;
-}
-
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(1),
-:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(1) > .kpi-card {
-  background: #fdf5c1 !important; /* Yellow */
-  transform: rotate(-1.5deg) !important;
-  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
-}
-:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(1) strong {
-  color: #b86b13 !important;
-}
-
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(2),
-:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(2) > .kpi-card {
-  background: #e1f5fe !important; /* Blue */
-  transform: rotate(1.2deg) !important;
-  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
-}
-:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(2) strong {
-  color: #0284c7 !important;
-}
-
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(3),
-:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(3) > .kpi-card {
-  background: #ffcdd2 !important; /* Pink */
-  transform: rotate(-2deg) !important;
-  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
-}
-:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(3) strong {
-  color: #c73f5c !important;
-}
-
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(4),
-:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(4) > .kpi-card {
-  background: #f0f4c3 !important; /* Lime */
-  transform: rotate(0.8deg) !important;
-  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
-}
-:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(4) strong {
-  color: #7c8520 !important;
-}
-
-:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:hover {
-  transform: scale(1.03) rotate(0deg) !important;
-  box-shadow: 5px 5px 0px rgba(26,26,26,0.18) !important;
-  z-index: 10 !important;
-}
-
-/* 11. Favorite & Card Action Button Hovers */
-:root[data-theme="orbit-dark"] .favorite-action.is-favorite {
-  color: var(--accent-2) !important; /* Yellow marker */
-}
-
-:root[data-theme="orbit-dark"] .tile-actions button {
-  border-right: 1px solid var(--line) !important;
-  color: var(--line) !important;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard) !important;
-}
-:root[data-theme="orbit-dark"] .tile-actions button:hover {
-  color: #ffffff !important;
-}
-:root[data-theme="orbit-dark"] .tile-actions button:nth-child(1):hover {
-  background: var(--accent-2) !important;
-  color: #000000 !important;
-}
-:root[data-theme="orbit-dark"] .tile-actions button:nth-child(2):hover {
-  background: var(--teal) !important;
-}
-:root[data-theme="orbit-dark"] .tile-actions button:nth-child(3):hover {
-  background: var(--danger) !important;
-}
-
-
-/* ==========================================
-   THEMED CONTEXT MENUS (右键小菜单适配)
-   ========================================== */
-
-/* 1. Atelier Zero 主题右键菜单 */
-:root[data-theme-style="atelier"] .context-menu {
-  background: #fffdf8 !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 0 8px 24px rgba(32, 25, 20, 0.08) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-:root[data-theme-style="atelier"] .context-menu button {
-  color: var(--text) !important;
-  font-family: var(--font-body), Inter, sans-serif !important;
-  border-radius: 4px !important;
-}
-:root[data-theme-style="atelier"] .context-menu button:hover:not(:disabled) {
-  background: var(--surface-soft) !important;
-  color: var(--accent) !important;
-}
-:root[data-theme-style="atelier"] .context-menu button:disabled {
-  color: var(--muted) !important;
-  opacity: 0.45 !important;
-}
-:root[data-theme-style="atelier"] .context-menu .context-separator {
-  background: var(--line) !important;
-  height: 1px !important;
-  margin: 4px 0 !important;
-}
-
-/* 2. Creative Mode 主题右键菜单 */
-:root[data-theme="creative-mode"] .context-menu {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-:root[data-theme="creative-mode"] .context-menu button {
-  color: var(--text) !important;
-  font-family: var(--font-body), Inter, sans-serif !important;
-  font-weight: 700 !important;
-  border-radius: var(--radius-sm) !important;
-}
-:root[data-theme="creative-mode"] .context-menu button:hover:not(:disabled) {
-  background: var(--surface-soft) !important;
-  color: var(--text) !important;
-}
-:root[data-theme="creative-mode"] .context-menu button:disabled {
-  color: var(--muted) !important;
-  opacity: 0.55 !important;
-}
-:root[data-theme="creative-mode"] .context-menu .context-separator {
-  background: var(--line) !important;
-  height: 2px !important;
-  margin: 4px 0 !important;
-}
-
-/* 3. People's Platform / Ink Blue 主题右键菜单 */
-:root[data-theme="ink-blue"] .context-menu {
-  background: #ffffff !important;
-  border: 2px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 3px 3px 0px var(--line) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-:root[data-theme="ink-blue"] .context-menu button {
-  color: var(--line) !important;
-  font-family: var(--font-body), Inter, sans-serif !important;
-  font-weight: 700 !important;
-  border-radius: var(--radius-sm) !important;
-}
-:root[data-theme="ink-blue"] .context-menu button:hover:not(:disabled) {
-  background: var(--bg-deep) !important;
-  color: var(--line) !important;
-}
-:root[data-theme="ink-blue"] .context-menu button:disabled {
-  color: var(--line) !important;
-  opacity: 0.35 !important;
-}
-:root[data-theme="ink-blue"] .context-menu .context-separator {
-  background: var(--line) !important;
-  height: 2px !important;
-  margin: 4px 0 !important;
-}
-
-/* 4. Zentou Wireframe / Orbit Dark 主题右键菜单 */
-:root[data-theme="orbit-dark"] .context-menu {
-  background: #ffffff !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-sm) !important;
-  box-shadow: 2px 2px 0px var(--line) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-:root[data-theme="orbit-dark"] .context-menu button {
-  color: var(--text) !important;
-  font-family: var(--font-body), Inter, sans-serif !important;
-  border-radius: var(--radius-sm) !important;
-}
-:root[data-theme="orbit-dark"] .context-menu button:hover:not(:disabled) {
-  background: #fdf6cf !important; /* Marker Yellow */
-  color: var(--text) !important;
-}
-:root[data-theme="orbit-dark"] .context-menu button:disabled {
-  color: var(--muted) !important;
-  opacity: 0.45 !important;
-}
-:root[data-theme="orbit-dark"] .context-menu .context-separator {
-  background: var(--line) !important;
-  height: 1px !important;
-  margin: 4px 0 !important;
-}
-
-/* 5. 基础主题自适应右键菜单 (data-theme-style="atelier") */
-:root[data-theme-style="atelier"] .context-menu {
-  background: var(--surface) !important;
-  border: 1px solid var(--line-strong) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
-  backdrop-filter: blur(18px) !important;
-  -webkit-backdrop-filter: blur(18px) !important;
-}
-
-:root[data-theme-style="atelier"] .context-menu button {
-  color: var(--text) !important;
-  font-family: var(--font-body), Inter, sans-serif !important;
-}
-
-:root[data-theme-style="atelier"] .context-menu button:hover:not(:disabled) {
-  background: var(--surface-soft) !important;
-  color: var(--accent) !important;
-}
-
-:root[data-theme-style="atelier"] .context-menu button:disabled {
-  color: var(--muted) !important;
-  opacity: 0.45 !important;
-}
-
-:root[data-theme-style="atelier"] .context-menu .context-separator {
-  background: var(--line) !important;
-  height: 1px !important;
-  margin: 4px 0 !important;
 }
 
 /* ==========================================================================
@@ -7307,11 +5030,63 @@ input.recording {
 
 /* 2. 批量导入过滤弹窗样式 */
 .import-preview-panel {
-  max-width: 620px !important;
-  width: 90% !important;
-  max-height: 80vh !important;
+  max-width: 660px !important;
+  width: min(660px, 92vw) !important;
+  max-height: 82vh !important;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.import-preview-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.resource-path-repair-panel {
+  max-width: min(780px, 92vw) !important;
+  width: min(780px, 92vw) !important;
+  max-height: 86vh !important;
+}
+
+.resource-path-repair-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.resource-path-repair-list {
+  flex: 1;
+  min-height: 180px;
+  max-height: none;
+}
+
+.lazy-view-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 220px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.import-toolbar .toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.import-toolbar .toolbar-btn.is-active {
+  background: color-mix(in srgb, var(--accent, var(--teal)) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--teal)) 45%, var(--line));
+  color: var(--text);
 }
 
 .import-search-bar {
@@ -7385,9 +5160,10 @@ input.recording {
 
 .import-preview-list {
   flex: 1;
+  min-height: 160px;
   overflow-y: auto;
-  border: 1px solid var(--line-strong, rgba(214, 168, 92, 0.24));
-  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--surface-soft, rgba(0, 0, 0, 0.16));
   border-radius: var(--radius, 8px);
   max-height: 380px;
   padding: 6px;
@@ -7410,12 +5186,50 @@ input.recording {
 .resource-progressive-load {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
   padding: var(--space-3);
   color: var(--soft);
 }
+
+.catalog-pages, .catalog-checklist-actions, .workspace-list-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.catalog-pages {
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-pages button, .catalog-pages select, .workspace-list-tools input, .workspace-list-tools select {
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 5px;
+  font: inherit;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+.catalog-pages button { display: inline-flex; align-items: center; justify-content: center; }
+.catalog-pages button:disabled { opacity: .42; cursor: default; }
+.catalog-pages button:enabled:hover { color: var(--accent); border-color: currentColor; }
+.catalog-checklist { margin-top: 12px; display: grid; gap: 8px; min-width: 0; }
+.catalog-checklist-actions { justify-content: space-between; }
+.catalog-checklist-items { display: grid; gap: 8px; max-height: 210px; overflow-y: auto; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.catalog-checklist-items label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.catalog-checklist-items label span { overflow-wrap: anywhere; }
+.catalog-checklist-items input[type=checkbox] { width: 15px; height: 15px; flex: none; margin: 0; }
+.workspace-list-tools input { flex: 1 1 160px; min-width: 0; user-select: text; }
+.workspace-list-tools :is(input,select) { font-size: 13px; min-height: 34px; }
+.workspace-list-tools span { font-size: 12px; color: var(--muted); margin-inline-end: auto; }
 
 .empty-preview {
   display: flex;
@@ -7646,7 +5460,7 @@ input.recording {
   align-items: center;
   justify-content: center;
   background: rgba(5, 8, 18, 0.85);
-  backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.2);
   animation: orbit-onboarding-backdrop-enter var(--motion-emphasis) var(--ease-enter) both;
 }
 
@@ -7659,12 +5473,10 @@ input.recording {
   width: min(680px, calc(100vw - 48px));
   max-height: calc(100vh - 64px);
   overflow-y: auto;
-  background: var(--bg, #070b14);
-  border: 1px solid rgba(255, 242, 198, 0.10);
+  background: var(--surface-strong, var(--bg, #070b14));
+  border: 1px solid var(--line-strong, var(--line));
   border-radius: 20px;
-  box-shadow:
-    0 32px 80px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  box-shadow: var(--shadow-elevated, 0 32px 80px rgba(0, 0, 0, 0.55));
   display: flex;
   flex-direction: column;
   transition:
@@ -7691,7 +5503,7 @@ input.recording {
   gap: 10px;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-soft, #c9bfa8);
+  color: var(--soft);
   letter-spacing: 0.3px;
 }
 
@@ -7704,10 +5516,10 @@ input.recording {
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
-  color: var(--muted, #8f9aaf);
+  color: var(--muted);
   font-size: 13px;
   cursor: pointer;
   transition:
@@ -7717,9 +5529,9 @@ input.recording {
 }
 
 .onboarding-skip:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text, #f4ebd3);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: var(--surface-soft);
+  color: var(--text);
+  border-color: var(--line-strong, var(--line));
 }
 
 /* Progress dots */
@@ -7734,7 +5546,7 @@ input.recording {
   width: 40px;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
   transition: background-color var(--motion-emphasis) var(--ease-standard);
 }
 
@@ -7743,7 +5555,7 @@ input.recording {
 }
 
 .onboarding-progress span.done {
-  background: rgba(39, 215, 198, 0.45);
+  background: color-mix(in srgb, var(--accent, #27d7c6) 45%, transparent);
 }
 
 /* Step container */
@@ -7761,13 +5573,13 @@ input.recording {
   font-size: 22px;
   font-weight: 700;
   margin: 0 0 6px;
-  color: var(--text, #f4ebd3);
+  color: var(--text);
   line-height: 1.3;
 }
 
 .onboarding-step > p {
   font-size: 14px;
-  color: var(--soft, #c9bfa8);
+  color: var(--soft);
   line-height: 1.6;
   margin: 0 0 24px;
   max-width: 520px;
@@ -7787,9 +5599,9 @@ input.recording {
   align-items: center;
   gap: 12px;
   padding: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: transparent;
+  background: var(--surface);
   cursor: pointer;
   text-align: left;
   transition:
@@ -7800,10 +5612,10 @@ input.recording {
 }
 
 .template-card:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: attr(data-tpl-accent, rgba(39, 215, 198, 0.3));
+  background: var(--surface-soft);
+  border-color: color-mix(in srgb, var(--accent, #27d7c6) 48%, var(--line));
   transform: translateY(-2px);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
 }
 
 .template-card:active {
@@ -7818,7 +5630,8 @@ input.recording {
   justify-content: center;
   font-size: 22px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-soft);
+  color: var(--accent, var(--teal));
 }
 
 .template-info {
@@ -7830,20 +5643,20 @@ input.recording {
 .template-info strong {
   font-size: 14.5px;
   font-weight: 600;
-  color: var(--text, #f4ebd3);
+  color: var(--text);
 }
 
 .template-info small {
   font-size: 12px;
-  color: var(--muted, #8f9aaf);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .template-arrow {
-  color: var(--muted, #8f9aaf);
-  opacity: 0.4;
+  color: var(--muted);
+  opacity: 0.45;
   transition:
     opacity var(--motion-panel) var(--ease-standard),
     transform var(--motion-panel) var(--ease-standard);
@@ -7857,10 +5670,10 @@ input.recording {
 /* Hint text */
 .onboarding-hint {
   font-size: 12.5px;
-  color: var(--muted, #8f9aaf);
+  color: var(--muted);
   text-align: center;
   padding-top: 12px;
-  opacity: 0.75;
+  opacity: 0.85;
 }
 
 /* Success badge */
@@ -7870,8 +5683,8 @@ input.recording {
   gap: 8px;
   padding: 8px 16px;
   border-radius: 20px;
-  background: rgba(38, 230, 137, 0.1);
-  color: #26e070;
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
   font-size: 13.5px;
   font-weight: 600;
   margin-bottom: 20px;
@@ -7892,10 +5705,10 @@ input.recording {
   align-items: center;
   gap: 14px;
   padding: 16px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text, #f4ebd3);
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
   text-align: left;
   transition:
@@ -7905,8 +5718,8 @@ input.recording {
 }
 
 .scan-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(39, 215, 198, 0.25);
+  background: var(--surface-soft);
+  border-color: color-mix(in srgb, var(--accent, #27d7c6) 44%, var(--line));
 }
 
 .scan-btn:disabled {
@@ -7915,8 +5728,8 @@ input.recording {
 }
 
 .scan-btn.done {
-  border-color: rgba(38, 230, 137, 0.2);
-  background: rgba(38, 230, 137, 0.05);
+  border-color: color-mix(in srgb, var(--ok) 36%, var(--line));
+  background: color-mix(in srgb, var(--ok) 8%, var(--surface));
 }
 
 .scan-icon-wrap {
@@ -7926,13 +5739,13 @@ input.recording {
   align-items: center;
   justify-content: center;
   border-radius: 11px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface-soft);
   color: var(--accent, #27d7c6);
   flex-shrink: 0;
 }
 
 .scan-btn.done .scan-icon-wrap {
-  color: #26e070;
+  color: var(--ok);
 }
 
 .scan-info {
@@ -7948,11 +5761,11 @@ input.recording {
 
 .scan-info small {
   font-size: 12px;
-  color: var(--muted, #8f9aaf);
+  color: var(--muted);
 }
 
 .check-icon {
-  color: #26e070;
+  color: var(--ok);
   flex-shrink: 0;
 }
 
@@ -8015,7 +5828,7 @@ input.recording {
   padding: 0 10px;
   height: 32px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-soft, color-mix(in srgb, var(--text) 6%, transparent));
   border: 1px solid var(--line);
   margin-right: 6px;
   transition:
@@ -8024,8 +5837,8 @@ input.recording {
 }
 
 .density-slider-container:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(39, 215, 198, 0.25);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--teal)) 36%, var(--line));
 }
 
 .density-slider-icon {
@@ -8042,7 +5855,7 @@ input.recording {
   width: 72px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--text) 20%, transparent);
   outline: none;
   -webkit-appearance: none;
   cursor: pointer;
@@ -8440,6 +6253,14 @@ body.bubble-menu-body #root {
   align-items: center;
   margin-top: auto;
 }
+
+.workspace-card .card-bottom { flex-wrap: wrap; gap: var(--space-2); }
+.workspace-card .action-buttons { flex-wrap: wrap; margin-left: auto; align-items: center; }
+.workspace-check .dialog-body { overflow-y: auto; max-height: 56vh; padding: 0 var(--space-4); }
+.workspace-check .dialog-body > label { display: flex; gap: 6px; align-items: center; font-size: .85rem; }
+.workspace-check-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: baseline; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.workspace-check-row p, .workspace-check-row small { display: block; margin: 4px 0 0; }
+.workspace-check-row small { color: var(--muted); }
 
 .launch-btn {
   flex-grow: 1;
@@ -8945,8 +6766,13 @@ body.bubble-menu-body #root {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  width: 100%;
   padding: var(--space-3);
   border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -8954,9 +6780,10 @@ body.bubble-menu-body #root {
   border: 1px solid transparent;
 }
 
-.selector-result-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--line);
+.selector-result-item:hover,
+.selector-result-item.is-active {
+  background: var(--surface-soft, color-mix(in srgb, var(--text) 7%, transparent));
+  border-color: color-mix(in srgb, var(--accent, var(--teal)) 36%, var(--line));
 }
 
 .selector-result-item.custom-option {
@@ -8965,8 +6792,9 @@ body.bubble-menu-body #root {
   margin-bottom: var(--space-2);
 }
 
-.selector-result-item.custom-option:hover {
-  background: rgba(255, 255, 255, 0.04);
+.selector-result-item.custom-option:hover,
+.selector-result-item.custom-option.is-active {
+  background: var(--surface-soft, color-mix(in srgb, var(--text) 7%, transparent));
 }
 
 .result-info {
@@ -9084,6 +6912,20 @@ body.bubble-menu-body #root {
   justify-content: center;
 }
 
+.workspace-search-hits { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.workspace-search-hits button { max-width: 100%; }
+.workspace-search-hits strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.dashboard-ws-info {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 0;
+  align-items: stretch;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.dashboard-ws-info:hover strong { color: var(--theme-accent); }
 .dashboard-ws-info {
   display: flex;
   flex-direction: column;
@@ -9137,20 +6979,17 @@ body.bubble-menu-body #root {
   margin-left: 1px;
 }
 
-/* Workspace Launch Progress Panel Styles */
+/* Workspace Launch Progress Panel Styles (non-blocking bottom-right card) */
 .workspace-launch-progress-overlay {
   --workspace-launch-color: var(--gold);
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
+  right: 20px;
+  bottom: 20px;
   z-index: 99999;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
 }
 
 .workspace-launch-progress-overlay[data-motion-launch-state="success"] {
@@ -9166,15 +7005,16 @@ body.bubble-menu-body #root {
 }
 
 .workspace-launch-progress-panel {
-  width: 360px;
-  background: var(--surface-strong);
-  border: 1px solid color-mix(in srgb, var(--workspace-launch-color) 38%, var(--line-strong));
+  width: min(370px, calc(100vw - 40px));
+  background: color-mix(in srgb, var(--surface-strong, #111827) 97%, transparent);
+  border: 1px solid color-mix(in srgb, var(--workspace-launch-color) 42%, var(--line-strong));
   border-radius: var(--radius-lg);
   padding: var(--space-4);
-  box-shadow: var(--shadow-lg), 0 0 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-elevated, 0 18px 42px rgba(0, 0, 0, 0.45));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  pointer-events: auto;
 }
 
 .launch-panel-header {
@@ -9253,7 +7093,20 @@ body.bubble-menu-body #root {
 .launch-panel-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
+
+.launch-failures {
+  font-size: .8rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: min(24vh, 180px);
+  display: grid;
+  gap: 6px;
+}
+.launch-failures strong { color: var(--text); }
 
 .launch-panel-actions .compact-action {
   min-width: 84px;
@@ -9300,10 +7153,10 @@ body.bubble-menu-body #root {
   box-shadow: 0 0 0 2px rgba(197, 160, 89, 0.1) !important;
 }
 
-/* Force dark backgrounds on select options on Windows/Tauri */
+/* Force opaque theme-appropriate backgrounds on select options on Windows/Tauri */
 .step-config select option {
-  background-color: #1a1e26 !important;
-  color: #e2e8f0 !important;
+  background-color: var(--surface-strong, #1a1e26) !important;
+  color: var(--text, #e2e8f0) !important;
   padding: 8px !important;
 }
 
@@ -9362,7 +7215,7 @@ body.bubble-menu-body #root {
 
 /* Force theme-appropriate style on workspace node settings selects option dropdowns */
 .graph-node-details-drawer select option {
-  background-color: var(--field) !important;
+  background-color: var(--surface-strong, var(--bg)) !important;
   color: var(--text-strong, var(--text)) !important;
 }
 
@@ -9405,10 +7258,9 @@ body.bubble-menu-body #root {
   height: 34px !important;
   border: 1px solid var(--line) !important;
   border-radius: var(--radius-md, 8px) !important;
-  background: var(--surface-panel, rgba(18, 22, 28, 0.85)) !important;
+  background: var(--surface-strong, var(--surface)) !important;
   color: var(--muted) !important;
   cursor: pointer !important;
-  outline: none !important;
   position: absolute !important;
   right: 12px !important;
   top: 50% !important;
@@ -9424,8 +7276,8 @@ body.bubble-menu-body #root {
 
 .workbench-toggle-btn:hover {
   border-color: var(--accent, var(--teal)) !important;
-  background: rgba(39, 215, 198, 0.08) !important;
-  color: var(--text-strong, #ffffff) !important;
+  background: color-mix(in srgb, var(--accent, var(--teal)) 10%, var(--surface-strong, var(--surface))) !important;
+  color: var(--text) !important;
   transform: translateY(-50%) scale(1.05) !important;
 }
 
@@ -9481,11 +7333,10 @@ body.bubble-menu-body #root {
   gap: 4px;
   width: fit-content;
   padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(5, 8, 18, 0.72);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(12px);
+  background: var(--surface-strong, var(--surface));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
 }
 
 .resource-sidebar-toggle-bar .icon-action {
@@ -10073,7 +7924,7 @@ body.bubble-menu-body #root {
 }
 
 .subtag-dialog-body label:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--surface-soft, color-mix(in srgb, var(--text) 8%, transparent)) !important;
 }
 
 /* Droppable subtag/root area drag hover states */
@@ -10105,7 +7956,7 @@ body.bubble-menu-body #root {
   grid-column: 1 / -1;
 }
 
-/* Droppable Overlay Styles for drag-over state */
+/* Droppable Overlay Styles for drag-over state (no backdrop-filter blur jank during DnD) */
 .droppable-overlay {
   position: absolute;
   top: 0;
@@ -10116,24 +7967,23 @@ body.bubble-menu-body #root {
   height: 100%;
   z-index: 10;
   pointer-events: none;
-  background: rgba(var(--accent-rgb, 122, 144, 255), 0.12);
-  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent, var(--teal)) 12%, transparent);
+  border: 2px dashed var(--accent, var(--teal));
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(2px);
 }
 
 .droppable-overlay-text {
-  background: var(--bg-card, #1c1e22);
-  color: var(--accent);
+  background: var(--surface-strong, var(--bg-card, #1c1e22));
+  color: var(--accent, var(--teal));
   font-weight: 600;
   font-size: 14px;
   padding: var(--space-2) var(--space-4);
   border-radius: 999px;
-  border: 1px solid var(--accent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--accent, var(--teal));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
   letter-spacing: 0.5px;
 }
 
@@ -10145,8 +7995,8 @@ body.bubble-menu-body #root {
   place-items: center;
   padding: var(--space-6);
   background: rgba(5, 8, 18, 0.72);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   animation: orbit-backdrop-enter var(--motion-base) var(--ease-enter) both;
 }
 
@@ -10213,17 +8063,13 @@ body.bubble-menu-body #root {
   z-index: 10020 !important;
 }
 
-.motion-presence-command {
-  opacity: 1 !important;
-}
-
 .motion-presence-command::before {
   position: absolute;
   inset: 0;
   z-index: 0;
   background: rgba(5, 8, 18, 0.72);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   content: "";
   pointer-events: none;
 }
@@ -10233,8 +8079,8 @@ body.bubble-menu-body #root {
     radial-gradient(circle at 72% 18%, rgba(214, 168, 92, 0.14), transparent 26%),
     radial-gradient(circle at 24% 84%, rgba(39, 215, 198, 0.12), transparent 30%),
     rgba(5, 8, 18, 0.78);
-  -webkit-backdrop-filter: blur(20px) saturate(1.08);
-  backdrop-filter: blur(20px) saturate(1.08);
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
 }
 
 .motion-presence-command > .palette-backdrop {
@@ -10358,6 +8204,7 @@ body.bubble-menu-body #root {
 }
 
 .motion-page-stack {
+  position: relative;
   display: grid;
   width: 100%;
   min-width: 0;
@@ -10368,6 +8215,17 @@ body.bubble-menu-body #root {
   grid-area: 1 / 1;
   width: 100%;
   min-width: 0;
+}
+
+.motion-page-content[data-presence="present"] {
+  position: relative;
+  z-index: 1;
+}
+
+.motion-page-content[data-presence="exiting"] {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 0;
 }
 
 .setting-help {
@@ -10483,10 +8341,21 @@ body.bubble-menu-body #root {
   transform: rotate(0.8deg) !important;
 }
 
-/* The search shell is a composite control and owns its focus indicator.
+/* Composite search inputs own their focus indicator via their outer shell.
    Prevent global and theme-level input focus rings from drawing a second,
    rectangular ring inside the rounded shell. */
-:root .search-shell > input:focus-visible {
+:root .search-shell > input:focus-visible,
+:root .palette-input > input:focus-visible,
+:root .import-search-bar > input:focus-visible,
+:root .selector-header > input:focus-visible {
   outline: none !important;
   box-shadow: none !important;
+}
+
+
+/* =========================================================
+   OrbitStart Frontend Smoothness & Containment Optimizations
+   ========================================================= */
+.resource-row:not(.dragging):not(.placeholder) {
+  contain: layout style;
 }

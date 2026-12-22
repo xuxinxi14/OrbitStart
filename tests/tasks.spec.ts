@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("orbitstart_onboarding_v1", JSON.stringify({ completed: true }));
+    localStorage.setItem("orbitstart.browser.snapshot", JSON.stringify({ plugins: [] }));
+  });
+});
+
+test("desktop presets remember positions and wallpaper and use real tasks", async ({ page }) => {
+  await page.goto("/?view=tasks");
+  await page.getByLabel("任务标题").fill("桌面测试");
+  await page.getByRole("button", { name: "添加任务" }).click();
+  await expect(page.getByText("桌面测试")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  await nav.getByRole("button", { name: "我的桌面" }).click();
+  const scene = page.locator(".orbit-scene");
+  await expect(scene).toBeVisible();
+  expect((await scene.boundingBox())!.width).toBe(page.viewportSize()!.width);
+  await page.getByText("编辑布局").click();
+  await page.getByLabel("桌面布局").selectOption("右侧工作台");
+  await page.getByLabel("本地壁纸").setInputFiles("public/favicon.png");
+  await expect(page.locator(".scene-bg")).toBeVisible();
+  const clock = page.locator(".scene-clock-box");
+  const original = (await clock.boundingBox())!;
+  await page.mouse.move(original.x + original.width - 20, original.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(original.x - 160, original.y + 240, { steps: 6 });
+  await page.mouse.up();
+  const changed = (await clock.boundingBox())!;
+  expect(changed.x).toBeLessThan(original.x - 100);
+  await page.getByText("完成布局").click();
+  await page.getByRole("checkbox", { name: "桌面测试" }).click();
+  await expect(scene.getByText("桌面测试")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dashboard-shortcuts")).toBeVisible();
+  await page.goto("/");
+  await page.locator(".top-actions").getByText("我的桌面").click();
+  await expect(page.locator(".scene-bg")).toBeVisible();
+  await expect(scene.getByText("添加任务")).toBeVisible();
+  expect((await clock.boundingBox())!.x).toBeCloseTo(changed.x, 0);
+  await page.getByText("编辑布局").click();
+  await page.getByText("移除壁纸").click();
+  await expect(page.locator(".scene-bg")).toHaveCount(0);
+  await page.getByLabel("桌面布局").selectOption("居中留白");
+  await expect(page.locator(".scene-tasks-box")).toHaveCount(0);
+  await page.getByText("完成布局").click();
+  await page.getByRole("button", { name: "全屏", exact: true }).click();
+  await expect(page.getByText("退出全屏")).toBeVisible();
+  await page.getByText("退出全屏").click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+});
+
+test("manage local tasks without plugins and find them after a reload", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".dashboard-shortcuts").getByText("任务清单").click();
+  const title = page.getByLabel("任务标题");
+  await title.fill("   ");
+  await expect(page.getByRole("button", { name: "添加任务" })).toBeDisabled();
+  await title.fill("检查图表");
+  await page.getByLabel("截止日期").fill("2020-01-01");
+  await page.getByRole("button", { name: "添加任务" }).click();
+  await page.getByRole("button", { name: "已逾期 1" }).click();
+  await page.getByLabel("编辑任务 检查图表").click();
+  await title.fill("图表修订");
+  await page.getByText("保存修改").click();
+  await page.getByRole("checkbox", { name: "图表修订" }).click();
+  await page.getByRole("button", { name: "已完成 1" }).click();
+  await expect(page.getByRole("checkbox", { name: "图表修订" })).toBeChecked();
+  await page.reload();
+  await expect(page.locator(".dashboard-shortcuts")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await page.locator(".command-palette input").fill("图表修订");
+  await page.locator(".command-palette").getByText("图表修订", { exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "图表修订" })).toBeChecked();
+  await page.getByRole("checkbox", { name: "图表修订" }).uncheck();
+  await page.getByLabel("删除任务 图表修订").click();
+  await page.getByRole("button", { name: "确认删除" }).click();
+  await expect(page.locator(".local-task-row")).toHaveCount(0);
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem("orbitstart.browser.local-tasks"))).toBe("[]");
+});

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Edit3, HelpCircle, Search, X } from "lucide-react";
 import { MotionDialog } from "../../motion";
 import type { OrbitItem } from "../../types";
@@ -35,6 +35,34 @@ export function ResourceSelectorModal({
     item.title.toLowerCase().includes(searchLower) ||
     (item.target && item.target.toLowerCase().includes(searchLower))
   ));
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const totalOptions = 1 + filteredItems.length;
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [selectorStepId, selectorSearch]);
+
+  const handleSelectorKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setSelectedIndex((prev) => (prev + 1) % totalOptions);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setSelectedIndex((prev) => (prev - 1 + totalOptions) % totalOptions);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (selectedIndex === 0) {
+        onUpdateStep(activeSelectorStepId, { itemId: undefined, title: "自定义步骤", target: "", type: "file" });
+        onClose();
+      } else {
+        const picked = filteredItems[selectedIndex - 1];
+        if (picked) {
+          onUpdateStep(activeSelectorStepId, { itemId: picked.id });
+          onClose();
+        }
+      }
+    }
+  };
 
   return (
     <MotionDialog
@@ -51,15 +79,18 @@ export function ResourceSelectorModal({
             placeholder="搜索已有应用、网页、文件夹..."
             value={selectorSearch}
             onChange={(event) => onSearchChange(event.target.value)}
+            onKeyDown={handleSelectorKeyDown}
             autoFocus
           />
-          <button className="icon-button" onClick={onClose}>
+          <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
         <div className="selector-results">
-          <div
-            className="selector-result-item custom-option"
+          <button
+            type="button"
+            className={`selector-result-item custom-option ${selectedIndex === 0 ? "is-active" : ""}`}
+            onMouseEnter={() => setSelectedIndex(0)}
             onClick={() => {
               onUpdateStep(activeSelectorStepId, { itemId: undefined, title: "自定义步骤", target: "", type: "file" });
               onClose();
@@ -70,11 +101,13 @@ export function ResourceSelectorModal({
               <span className="result-title">使用自定义路径或网址</span>
               <span className="result-subtitle">手动输入文件地址、命令或 HTTP 网址</span>
             </div>
-          </div>
-          {filteredItems.map((item) => (
-            <div
+          </button>
+          {filteredItems.map((item, idx) => (
+            <button
+              type="button"
               key={item.id}
-              className="selector-result-item"
+              className={`selector-result-item ${selectedIndex === idx + 1 ? "is-active" : ""}`}
+              onMouseEnter={() => setSelectedIndex(idx + 1)}
               onClick={() => {
                 onUpdateStep(activeSelectorStepId, { itemId: item.id });
                 onClose();
@@ -85,7 +118,7 @@ export function ResourceSelectorModal({
                 <span className="result-title">{item.title}</span>
                 <span className="result-subtitle">{item.target}</span>
               </div>
-            </div>
+            </button>
           ))}
           {filteredItems.length === 0 && <div className="selector-no-results">未找到匹配的资源</div>}
         </div>
@@ -123,7 +156,7 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onConfirm, getWorksp
         <div className="dialog-body">
           <p className="dialog-warning">这只会从 OrbitStart 中移除该工作区，不会删除各启动步骤中关联的真实程序或文件。</p>
           <div className="dialog-target">
-            <div style={{ marginRight: "12px", display: "flex", alignItems: "center", justifyContent: "center", width: "36px", height: "36px", borderRadius: "50%", background: `${workspace.color}15` }}>
+            <div style={{ marginRight: "12px", display: "flex", alignItems: "center", justifyContent: "center", width: "36px", height: "36px", borderRadius: "50%", background: `color-mix(in srgb, ${workspace.color || "#5cc8ff"} 16%, transparent)` }}>
               {getWorkspaceIcon(workspace.icon || "Briefcase", workspace.color, 20)}
             </div>
             <span>
@@ -192,6 +225,7 @@ export function LaunchLogsDialog({ isOpen, launchLogs, onClose, onClear }: Launc
                   </div>
                   <div style={{ fontSize: "0.72rem", color: "var(--soft)" }}>
                     总步骤: {log.totalSteps} · 成功: {log.successSteps} · 失败: {log.failedSteps}
+                    {!!log.reusedSteps && <span> · 其中沿用 {log.reusedSteps} 项</span>}
                   </div>
                   {log.errors && log.errors.length > 0 && (
                     <div style={{ background: "rgba(231, 76, 60, 0.05)", padding: "var(--space-2)", borderRadius: "var(--radius-sm)", marginTop: "var(--space-1)", border: "1px solid rgba(231, 76, 60, 0.1)" }}>

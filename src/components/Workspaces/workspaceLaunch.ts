@@ -15,6 +15,10 @@ export interface WorkspaceLaunchProgress {
   currentStepTitle: string;
   completedStepIds: string[];
   failedStepCount: number;
+  retryable?: boolean;
+  retryHasScripts?: boolean;
+  reusedSteps?: number;
+  failures?: Array<{ itemId?: string; title: string; message: string }>;
   status: WorkspaceLaunchStorageStatus;
   result: WorkspaceLaunchResult | null;
   startedAt: number;
@@ -73,6 +77,12 @@ export function parseStoredWorkspaceLaunch(
         )
       : [],
     failedStepCount: Math.max(0, Number(value.failedStepCount) || 0),
+    retryable: value.retryable === true && value.status === "done" && value.result === "error" &&
+      typeof value.launchId === "string" && /^[a-zA-Z0-9_-]+$/.test(value.launchId),
+    retryHasScripts: value.retryHasScripts === true,
+    reusedSteps: Math.min(totalSteps, Math.max(0, Number(value.reusedSteps) || 0)),
+    failures: Array.isArray(value.failures) ? value.failures.slice(0, 8).filter(failure =>
+      typeof failure?.title === "string" && typeof failure?.message === "string") : [],
     status: value.status,
     result:
       value.result === "success" ||

@@ -29,6 +29,17 @@ export function closeWindow() {
   void invoke("close_current_window").catch(() => undefined);
 }
 
+export function revealCurrentWindow() {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  const revealed = () => window.dispatchEvent(new Event("orbit:window-revealed"));
+  void invoke("reveal_current_window").then(revealed, () => {
+    runWindowAction(async (appWindow) => {
+      await appWindow.show();
+      revealed();
+    });
+  });
+}
+
 export function startWindowDrag() {
   runWindowAction((window) => window.startDragging());
 }

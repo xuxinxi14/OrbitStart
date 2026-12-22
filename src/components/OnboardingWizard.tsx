@@ -8,7 +8,13 @@ import {
   ChevronRight,
   ArrowRight,
   Zap,
-  SkipForward
+  SkipForward,
+  GraduationCap,
+  Film,
+  Code,
+  Microscope,
+  BarChart3,
+  Loader2
 } from "lucide-react";
 import {
   SCENARIO_TEMPLATES,
@@ -26,21 +32,40 @@ import {
 } from "../lib/onboarding";
 import { useMotionPolicy, useMotionTransition } from "../motion";
 import "./OnboardingWizard.motion.css";
+import type {Preset} from "../features/desktop/layout";
 
 const ONBOARDING_STEP_TITLE_ID = "onboarding-step-title";
 const ONBOARDING_STEP_DESCRIPTION_ID = "onboarding-step-description";
 
 interface OnboardingWizardProps {
   /** Called when user selects a template and tags are created. Receives the new tags and groups. */
-  onTemplateSelected: (tags: ScenarioTag[], groups: ScenarioGroup[]) => void;
-  /** Called when user clicks "scan shortcuts" button. */
-  onScanShortcuts: () => void | Promise<void>;
-  /** Called when user clicks "scan bookmarks" button. */
-  onScanBookmarks: () => void | Promise<void>;
+  onTemplateSelected: (tags: ScenarioTag[], groups: ScenarioGroup[]) => void | Promise<void>;
+  /** Called when user clicks "scan shortcuts" button. Returns false if cancelled/failed. */
+  onScanShortcuts: () => boolean | void | Promise<boolean | void>;
+  /** Called when user clicks "scan bookmarks" button. Returns false if cancelled/failed. */
+  onScanBookmarks: () => boolean | void | Promise<boolean | void>;
   /** Called when onboarding is fully completed or skipped. */
-  onComplete: () => void;
+  canCompose?: boolean;
+  onComplete: (action?: "restore"|"compose"|Preset) => void;
   /** Whether the wizard is visible or hidden (e.g. during manual import filtering) */
   visible?: boolean;
+}
+
+function renderTemplateIcon(templateId: string) {
+  switch (templateId) {
+    case "student":
+      return <GraduationCap size={20} />;
+    case "editor":
+      return <Film size={20} />;
+    case "developer":
+      return <Code size={20} />;
+    case "researcher":
+      return <Microscope size={20} />;
+    case "data-analyst":
+      return <BarChart3 size={20} />;
+    default:
+      return <Sparkles size={20} />;
+  }
 }
 
 function OnboardingStepPanel({
@@ -98,9 +123,11 @@ export function OnboardingWizard({
   onScanShortcuts,
   onScanBookmarks,
   onComplete,
+  canCompose,
   visible = true
 }: OnboardingWizardProps) {
   const [state, setState] = useState<OnboardingState>(() => loadOnboardingState() ?? DEFAULT_ONBOARDING_STATE);
+  const [scanningKind, setScanningKind] = useState<"shortcuts" | "bookmarks" | null>(null);
   const completionRequestedRef = useRef(false);
   const templateSelectionRequestedRef = useRef(false);
   const motionPolicy = useMotionPolicy();
@@ -150,6 +177,13 @@ export function OnboardingWizard({
     onTemplateSelected(result.newTags, result.newGroups);
   }, [onTemplateSelected]);
 
+  function begin(action:"restore"|Preset) {
+    if (completionRequestedRef.current) return;
+    completionRequestedRef.current = true;
+    skipOnboarding();
+    onComplete(action);
+  }
+
   /** Handle skip */
   const handleSkip = useCallback(() => {
     if (completionRequestedRef.current) return;
@@ -160,24 +194,40 @@ export function OnboardingWizard({
 
   /** Handle scan shortcuts click */
   const handleScanShortcuts = useCallback(async () => {
-    await onScanShortcuts();
-    const updated = markShortcutScanDone();
-    setState(updated);
-  }, [onScanShortcuts]);
+    if (scanningKind !== null) return;
+    setScanningKind("shortcuts");
+    try {
+      const result = await onScanShortcuts();
+      if (result !== false) {
+        const updated = markShortcutScanDone();
+        setState(updated);
+      }
+    } finally {
+      setScanningKind((current) => (current === "shortcuts" ? null : current));
+    }
+  }, [onScanShortcuts, scanningKind]);
 
   /** Handle scan bookmarks click */
   const handleScanBookmarks = useCallback(async () => {
-    await onScanBookmarks();
-    const updated = markBookmarkScanDone();
-    setState(updated);
-  }, [onScanBookmarks]);
+    if (scanningKind !== null) return;
+    setScanningKind("bookmarks");
+    try {
+      const result = await onScanBookmarks();
+      if (result !== false) {
+        const updated = markBookmarkScanDone();
+        setState(updated);
+      }
+    } finally {
+      setScanningKind((current) => (current === "bookmarks" ? null : current));
+    }
+  }, [onScanBookmarks, scanningKind]);
 
   /** Handle finish (both scans done) */
-  const handleFinish = useCallback(() => {
+  const handleFinish = useCallback((action?: "compose") => {
     if (completionRequestedRef.current) return;
     completionRequestedRef.current = true;
     completeOnboarding();
-    onComplete();
+    onComplete(action);
   }, [onComplete]);
 
   // ---- Render helpers ----
@@ -257,8 +307,8 @@ export function OnboardingWizard({
               variants={stepVariants}
               motionDisabled={motionDisabled}
             >
-              <h2 id={ONBOARDING_STEP_TITLE_ID}>选择一个资源导航模板</h2>
-              <p id={ONBOARDING_STEP_DESCRIPTION_ID}>第一次打开 OrbitStart 时，先建立一组适合你的资源目录。模板会在左侧资源导航中创建目录，并放入少量示例资源。</p>
+              <h2 id={ONBOARDING_STEP_TITLE_ID}>今天想用这台电脑做什么？</h2>
+              <p id={ONBOARDING_STEP_DESCRIPTION_ID}>选一个模板整理资源，或直接从下方挑选你的桌面。</p>
 
               <div className="template-grid">
                 {SCENARIO_TEMPLATES.map((tpl) => (
@@ -274,13 +324,7 @@ export function OnboardingWizard({
                     data-template-id={tpl.id}
                   >
                     <span className="template-icon" style={{ color: tpl.accent }} aria-hidden="true">
-                      {/* Simple emoji/icon placeholder per category — using first letter + icon */}
-                      {tpl.id === "student" && "🎓"}
-                      {tpl.id === "editor" && "🎬"}
-                      {tpl.id === "developer" && "💻"}
-                      {tpl.id === "researcher" && "🔬"}
-                      {tpl.id === "data-analyst" && "📊"}
-                      {tpl.id === "general" && "✨"}
+                      {renderTemplateIcon(tpl.id)}
                     </span>
                     <div className="template-info">
                       <strong>{tpl.title}</strong>
@@ -291,7 +335,16 @@ export function OnboardingWizard({
                 ))}
               </div>
 
-              <p className="onboarding-hint">不知道选哪个？「我只是想整理电脑」适合大多数人</p>
+              <div className="studio-first-actions">
+                <strong>直接布置桌面</strong>
+                <button type="button" className="onboarding-skip" onClick={()=>begin("restore")}>从备份恢复<ArrowRight size={14}/></button>
+              </div>
+              <div className="first-scenes">
+                {(["居中留白","顶部手写","右侧工作台","左侧纵列"] as const).map(id=>
+                  <button key={id} type="button" onClick={()=>begin(id)} data-look={id}>
+                    <span aria-hidden="true"/><strong>{id}</strong>
+                  </button>)}
+              </div>
             </OnboardingStepPanel>
           ) : (
             <OnboardingStepPanel
@@ -306,23 +359,29 @@ export function OnboardingWizard({
                 <span>资源目录已创建</span>
               </div>
 
-              <h2 id={ONBOARDING_STEP_TITLE_ID}>接下来，把真实资源放入目录</h2>
-              <p id={ONBOARDING_STEP_DESCRIPTION_ID}>扫描本地程序和浏览器书签后，资源会先进入对应的应用、网站或未分类目录；你可以稍后在资源导航中拖拽整理。</p>
+              <h2 id={ONBOARDING_STEP_TITLE_ID}>把常用软件放在一起</h2>
+              <p id={ONBOARDING_STEP_DESCRIPTION_ID}>扫描后可以挑选需要的资源。也可以把已有的应用和网址组合成一个工作区，一次打开，并在里面记录待办。</p>
 
               <div className="scan-steps">
                 <button
                   type="button"
                   className={`scan-btn ${state.shortcutScanDone ? "done" : ""}`}
                   onClick={handleScanShortcuts}
-                  disabled={state.shortcutScanDone}
+                  disabled={state.shortcutScanDone || scanningKind !== null}
                   data-scan-kind="shortcuts"
-                  data-scan-state={state.shortcutScanDone ? "done" : "idle"}
+                  data-scan-state={state.shortcutScanDone ? "done" : scanningKind === "shortcuts" ? "scanning" : "idle"}
                 >
                   <span className="scan-icon-wrap" aria-hidden="true">
-                    <ScanSearch size={22} />
+                    {scanningKind === "shortcuts" ? <Loader2 size={22} className="spin-icon" /> : <ScanSearch size={22} />}
                   </span>
                   <div className="scan-info">
-                    <strong aria-live="polite">{state.shortcutScanDone ? "已完成扫描" : "开始扫描本地程序"}</strong>
+                    <strong aria-live="polite">
+                      {state.shortcutScanDone
+                        ? "已完成扫描"
+                        : scanningKind === "shortcuts"
+                          ? "正在扫描本地程序..."
+                          : "开始扫描本地程序"}
+                    </strong>
                     <small>从桌面和开始菜单导入快捷方式</small>
                   </div>
                   {state.shortcutScanDone && (
@@ -336,15 +395,21 @@ export function OnboardingWizard({
                   type="button"
                   className={`scan-btn ${state.bookmarkScanDone ? "done" : ""}`}
                   onClick={handleScanBookmarks}
-                  disabled={state.bookmarkScanDone}
+                  disabled={state.bookmarkScanDone || scanningKind !== null}
                   data-scan-kind="bookmarks"
-                  data-scan-state={state.bookmarkScanDone ? "done" : "idle"}
+                  data-scan-state={state.bookmarkScanDone ? "done" : scanningKind === "bookmarks" ? "scanning" : "idle"}
                 >
                   <span className="scan-icon-wrap" aria-hidden="true">
-                    <Bookmark size={22} />
+                    {scanningKind === "bookmarks" ? <Loader2 size={22} className="spin-icon" /> : <Bookmark size={22} />}
                   </span>
                   <div className="scan-info">
-                    <strong aria-live="polite">{state.bookmarkScanDone ? "已完成扫描" : "开始扫描浏览器书签"}</strong>
+                    <strong aria-live="polite">
+                      {state.bookmarkScanDone
+                        ? "已完成扫描"
+                        : scanningKind === "bookmarks"
+                          ? "正在扫描浏览器书签..."
+                          : "开始扫描浏览器书签"}
+                    </strong>
                     <small>从 Edge / Chrome 导入书签</small>
                   </div>
                   {state.bookmarkScanDone && (
@@ -361,7 +426,7 @@ export function OnboardingWizard({
                     key="finish"
                     type="button"
                     className="primary-action finish-btn onboarding-action-swap"
-                    onClick={handleFinish}
+                    onClick={() => handleFinish()}
                     data-onboarding-action="finish"
                     variants={actionVariants}
                     initial={motionDisabled ? false : "initial"}
@@ -373,16 +438,32 @@ export function OnboardingWizard({
                     <ArrowRight size={16} aria-hidden="true" />
                   </m.button>
                 ) : (
-                  <m.p
+                  <m.div
                     key="scan-hint"
-                    className="onboarding-hint onboarding-action-swap"
+                    className="onboarding-action-swap"
+                    style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}
                     variants={actionVariants}
                     initial={motionDisabled ? false : "initial"}
                     animate="enter"
                     exit="exit"
                   >
-                    也可以先跳过扫描，进入资源中心后手动添加或拖拽资源。
-                  </m.p>
+                    <p className="onboarding-hint" style={{ margin: 0 }}>
+                      也可以先跳过扫描，进入资源中心后手动添加或拖拽资源。
+                    </p>
+                    {canCompose && <button type="button" disabled={scanningKind !== null}
+                      className="primary-action compact-action" onClick={() => handleFinish("compose")}>
+                      用已有资源创建工作区 <ArrowRight size={15}/>
+                    </button>}
+                    <button
+                      type="button"
+                      className="secondary-action compact-action"
+                      onClick={() => handleFinish()}
+                      disabled={scanningKind !== null}
+                    >
+                      {state.shortcutScanDone || state.bookmarkScanDone ? "完成并进入 OrbitStart" : "先进入主界面"}
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  </m.div>
                 )}
               </AnimatePresence>
             </OnboardingStepPanel>

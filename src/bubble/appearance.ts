@@ -10,7 +10,7 @@ type WindowAppearance = {
 };
 
 export const DEFAULT_BUBBLE_SETTINGS: AppSettings = {
-  activeThemeId: "local-galaxy",
+  activeThemeId: "orbit-system",
   motionMode: "standard",
   safeMode: false,
   density: "comfortable",

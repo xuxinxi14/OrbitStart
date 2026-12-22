@@ -8,10 +8,6 @@ type TauriWindowMetadata = {
   };
 };
 
-function hasTauriInternals(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
 function getWindowLabelFromUrl(): string | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
@@ -26,35 +22,20 @@ function getTauriWindowLabel(): string | null {
   return internals?.metadata?.currentWindow?.label ?? null;
 }
 
+function resolveInitialWindowLabel(): string {
+  return getWindowLabelFromUrl() || getTauriWindowLabel() || "main";
+}
+
 /** Routes only full-size application windows. Floating windows have dedicated HTML entries. */
 export function WindowRouter({ renderMain }: { renderMain: (windowLabel: string) => ReactNode }) {
-  const [windowLabel, setWindowLabel] = useState<string | null>(null);
+  const [windowLabel, setWindowLabel] = useState<string>(resolveInitialWindowLabel);
 
   useEffect(() => {
-    let active = true;
-    let attempts = 0;
+    const resolved = getWindowLabelFromUrl() || getTauriWindowLabel();
+    if (resolved && resolved !== windowLabel) {
+      setWindowLabel(resolved);
+    }
+  }, [windowLabel]);
 
-    const check = () => {
-      if (!active) return;
-      if (hasTauriInternals()) {
-        setWindowLabel(getWindowLabelFromUrl() || getTauriWindowLabel() || "main");
-        return;
-      }
-
-      attempts += 1;
-      if (attempts < 150) {
-        setTimeout(check, 10);
-      } else {
-        setWindowLabel(getWindowLabelFromUrl() || "main");
-      }
-    };
-
-    check();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (windowLabel === null) return null;
   return <>{renderMain(windowLabel)}</>;
 }

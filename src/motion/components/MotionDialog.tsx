@@ -1,6 +1,7 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { registerModalEscape } from "../modalStack";
 import { useMotionPolicy, useMotionTransition } from "../MotionProvider";
 import { motionVariants } from "../variants";
 
@@ -10,6 +11,7 @@ export interface MotionDialogProps {
   className?: string;
   backdropClassName?: string;
   onBackdropClick?: () => void;
+  onEscape?: () => void;
   ariaLabel?: string;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
@@ -24,6 +26,7 @@ function MotionDialogFrame({
   className,
   backdropClassName,
   onBackdropClick,
+  onEscape,
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
@@ -32,9 +35,12 @@ function MotionDialogFrame({
 }: MotionDialogFrameProps) {
   const isPresent = useIsPresent();
   const backdropRef = useRef<HTMLDivElement>(null);
+  const escapeCallbackRef = useRef<(() => void) | undefined>(onEscape ?? onBackdropClick);
+  escapeCallbackRef.current = onEscape ?? onBackdropClick;
   const backdropTransition = useMotionTransition("overlay");
   const panelTransition = useMotionTransition("dialog");
   const exitTransition = useMotionTransition("exit");
+  const backdropExitTransition = useMotionTransition("backdropExit");
   const { animationsEnabled, transformsEnabled } = useMotionPolicy();
   const panelVariants = !animationsEnabled
     ? {
@@ -62,6 +68,11 @@ function MotionDialogFrame({
     else backdrop.setAttribute("inert", "");
   }, [isPresent]);
 
+  useEffect(() => {
+    if (!isPresent) return;
+    return registerModalEscape(() => escapeCallbackRef.current?.());
+  }, [isPresent]);
+
   return (
     <m.div
       ref={backdropRef}
@@ -71,7 +82,7 @@ function MotionDialogFrame({
       variants={motionVariants.backdrop}
       initial="hidden"
       animate="visible"
-      exit={{ opacity: 0, transition: exitTransition }}
+      exit={{ opacity: 0, transition: backdropExitTransition }}
       transition={backdropTransition}
       onClick={handleBackdropClick}
       style={{

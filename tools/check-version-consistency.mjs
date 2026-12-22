@@ -116,6 +116,13 @@ const tauriConfigFiles = readdirSync(resolve(root, "src-tauri"), { withFileTypes
   .map((entry) => `src-tauri/${entry.name}`);
 for (const configPath of tauriConfigFiles) {
   const config = readJson(configPath);
+  const isAlternateChannelWithoutUpdater =
+    typeof config.identifier === "string"
+    && config.identifier !== tauriConfig.identifier
+    && config.plugins?.updater === null;
+  if (isAlternateChannelWithoutUpdater) {
+    continue;
+  }
   expect(
     config.bundle?.createUpdaterArtifacts !== false,
     `${configPath} disables createUpdaterArtifacts; release configs must not suppress updater signatures`

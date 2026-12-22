@@ -63,9 +63,15 @@ test.describe('Atelier Zero theme E2E', () => {
 
     await expect(themeCard(page, 'Local Galaxy')).toBeVisible();
     await expect(themeCard(page, 'Atelier Zero')).toBeVisible();
-    await expect(themeCard(page, 'Local Galaxy')).toHaveClass(/(?:^|\s)selected(?:\s|$)/);
+    await expect(themeCard(page, '跟随系统')).toHaveClass(/(?:^|\s)selected(?:\s|$)/);
     expect(await page.locator('.theme-card').count()).toBeGreaterThanOrEqual(2);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'local-galaxy');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'orbit-system');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveAttribute('data-resolved-theme', 'orbit-dark-base');
+    expect((await readRootTokens(page)).bg).toBe('#17191d');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(page.locator('html')).toHaveAttribute('data-resolved-theme', 'orbit-light');
+    expect((await readRootTokens(page)).bg).toBe('#f7f8fa');
   });
 
   test('applies Atelier Zero through the settings UI and updates live design tokens', async ({ page }) => {
@@ -102,7 +108,7 @@ test.describe('Atelier Zero theme E2E', () => {
     expect(persistedTheme).toBe('atelier-zero');
   });
 
-  test('falls back to Local Galaxy when persisted theme data is invalid', async ({ page }) => {
+  test('follows the system when persisted theme data is invalid', async ({ page }) => {
     await page.addInitScript(({ initialSnapshotKey, initialOnboardingKey }) => {
       window.localStorage.setItem(initialSnapshotKey, JSON.stringify({
         settings: { activeThemeId: 'missing-theme-for-e2e' }
@@ -112,9 +118,9 @@ test.describe('Atelier Zero theme E2E', () => {
 
     await openThemeSettings(page);
 
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'local-galaxy');
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme-style');
-    expect((await readRootTokens(page)).bg).toBe('#050812');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'orbit-system');
+    await expect(page.locator('html')).toHaveAttribute('data-theme-style', 'standard');
+    await expect(themeCard(page, '跟随系统')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('switches deterministically between supported themes without stale selected state', async ({ page }) => {
@@ -135,7 +141,7 @@ test.describe('Atelier Zero theme E2E', () => {
     await expect(themeCard(page, 'Atelier Zero')).toHaveClass(/(?:^|\s)selected(?:\s|$)/);
   });
 
-  test('cleans up Atelier markers and restores the default tokens when switching back', async ({ page }) => {
+  test('cleans up Atelier markers and restores Galaxy tokens when switching back', async ({ page }) => {
     await openThemeSettings(page);
     await selectTheme(page, 'Atelier Zero', 'atelier-zero');
     await selectTheme(page, 'Local Galaxy', 'local-galaxy');

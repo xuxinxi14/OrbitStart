@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "task-notice",
+  "description": "Receive grouped task and focus alerts in the transient reminder window.",
+  "windows": ["task-notice"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

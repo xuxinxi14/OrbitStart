@@ -1,5 +1,5 @@
 import { FolderKanban, FolderOpen, Image, Keyboard, Save, X } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { ItemKind, OrbitGroup, OrbitItem, OrbitItemInput, ResourcePathMode } from "../../types";
 import { joinGroupIds, listToText, normalizeList, splitGroupIds } from "./model";
 
@@ -67,7 +67,23 @@ export function ResourceEditorDialog({
   onSave
 }: ResourceEditorDialogProps) {
   const { input } = editor;
-  const setInput = (changes: Partial<OrbitItemInput>) => onInputChange({ ...input, ...changes });
+  const editorIdentity = editor.mode === "edit" ? `edit:${editor.item.id}` : "create";
+  const [aliasesDraft, setAliasesDraft] = useState(() => listToText(input.aliases));
+  const [tagsDraft, setTagsDraft] = useState(() => listToText(input.tags));
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAliasesDraft(listToText(input.aliases));
+    setTagsDraft(listToText(input.tags));
+    setValidationError(null);
+  }, [editorIdentity]);
+
+  const setInput = (changes: Partial<OrbitItemInput>) => {
+    if (validationError && ("title" in changes || "target" in changes)) {
+      setValidationError(null);
+    }
+    onInputChange({ ...input, ...changes });
+  };
   const selectedGroups = splitGroupIds(input.group);
   const supportsRelativePath = input.kind === "app" || input.kind === "file" || input.kind === "folder" || input.kind === "script";
   const pathMode = input.pathMode ?? "absolute";
@@ -83,6 +99,16 @@ export function ResourceEditorDialog({
     : pathMode === "workspace-relative"
       ? "例如：bin\\tool.exe"
       : "C:\\Program Files\\... 或 https://...";
+
+  const handleSubmit = (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!input.title.trim() || !input.target.trim()) {
+      setValidationError("请填写标题和目标路径 / 网址后再保存");
+      return;
+    }
+    setValidationError(null);
+    onSave();
+  };
 
   const handleDrop = (event: React.DragEvent) => {
     const files = Array.from(event.dataTransfer?.files ?? []);
@@ -102,9 +128,17 @@ export function ResourceEditorDialog({
   };
 
   return (
-    <section className="palette-backdrop" role="dialog" aria-modal="true">
-      <div
+    <section
+      className="palette-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <form
         className="modal-panel editor-panel"
+        onSubmit={handleSubmit}
         onDragOver={(e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; }}
         onDrop={handleDrop}
       >
@@ -113,10 +147,15 @@ export function ResourceEditorDialog({
             <p className="eyebrow">{editor.mode === "create" ? "New resource" : "Edit resource"}</p>
             <h2>{editor.mode === "create" ? "添加资源" : "编辑资源"}</h2>
           </div>
-          <button className="icon-action" onClick={onClose}>
+          <button type="button" className="icon-action" aria-label="关闭" onClick={onClose} disabled={busy}>
             <X size={18} />
           </button>
         </div>
+        {validationError && (
+          <div className="editor-inline-error" role="alert">
+            {validationError}
+          </div>
+        )}
 
         <div className="form-grid">
           <label>
@@ -304,16 +343,26 @@ export function ResourceEditorDialog({
           <label className="wide-field">
             别名
             <input
-              value={listToText(input.aliases)}
-              onChange={(event) => setInput({ aliases: normalizeList(event.target.value) })}
+              value={aliasesDraft}
+              onChange={(event) => {
+                const raw = event.target.value;
+                setAliasesDraft(raw);
+                setInput({ aliases: normalizeList(raw) });
+              }}
+              onBlur={() => setAliasesDraft(listToText(normalizeList(aliasesDraft)))}
               placeholder="用逗号分隔，例如 code, ide, 编辑器"
             />
           </label>
           <label className="wide-field">
             标签
             <input
-              value={listToText(input.tags)}
-              onChange={(event) => setInput({ tags: normalizeList(event.target.value) })}
+              value={tagsDraft}
+              onChange={(event) => {
+                const raw = event.target.value;
+                setTagsDraft(raw);
+                setInput({ tags: normalizeList(raw) });
+              }}
+              onBlur={() => setTagsDraft(listToText(normalizeList(tagsDraft)))}
               placeholder="用逗号分隔，例如 dev, daily"
             />
           </label>
@@ -324,15 +373,15 @@ export function ResourceEditorDialog({
         </div>
 
         <div className="modal-actions">
-          <button className="secondary-action" onClick={onClose}>
+          <button type="button" className="secondary-action" onClick={onClose} disabled={busy}>
             取消
           </button>
-          <button className="primary-action" onClick={onSave} disabled={busy}>
+          <button type="submit" className="primary-action" disabled={busy}>
             <Save size={18} />
             保存
           </button>
         </div>
-      </div>
+      </form>
     </section>
   );
 }

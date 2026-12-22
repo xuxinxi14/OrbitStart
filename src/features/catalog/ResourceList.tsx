@@ -3,18 +3,19 @@ import {
   Check,
   ChevronRight,
   GripVertical,
+  LayoutGrid,
   Lightbulb,
   Loader2,
   Pencil,
+  Pin,
   Star,
   Trash2
 } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { AnimatePresence, m } from "motion/react";
-import { localGalaxyAssets } from "../../theme/localGalaxyAssets";
 import { MotionCollapse, MotionTooltip, useMotionPolicy, useMotionTransition } from "../../motion";
 import "./resource-motion.css";
 import {
@@ -27,6 +28,70 @@ import {
 import type { OrbitGroup, OrbitItem } from "../../types";
 
 type RenderIcon = (props: { name: string; size?: number }) => ReactNode;
+
+function ResourceDetails({ item, label }: { item: OrbitItem; label: string }) {
+  const local = item.kind === "file" || item.kind === "app" || item.kind === "folder";
+  const extension = local && item.kind !== "folder" ? item.target.match(/\.([a-z0-9]{1,8})$/i)?.[1] : undefined;
+  // Keep command bodies and URL query strings out of the list.
+  const location = local ? item.target : item.kind === "website" ? item.target.split(/[?#]/, 1)[0] : item.subtitle;
+  return <>
+    <small className="resource-location" title={location}>{location}</small>
+    <small className="resource-kind">{label}{extension && " · " + extension.toUpperCase()}</small>
+  </>;
+}
+
+// Share one observer per scroll container. Keep the sortable row, keyboard target
+// and fixed-size icon shell mounted so measuring a drop never depends on scrolling.
+type IconViewport = {
+  observer: IntersectionObserver;
+  listeners: Map<Element, (visible: boolean) => void>;
+};
+const iconViewports = new WeakMap<Element, IconViewport>();
+
+function observeIcon(element: Element, update: (visible: boolean) => void) {
+  const root = element.closest(".workspace") ?? document.documentElement;
+  let viewport = iconViewports.get(root);
+  if (!viewport) {
+    const listeners: IconViewport["listeners"] = new Map();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
+    }, { root: root === document.documentElement ? null : root, rootMargin: "360px 0px" });
+    viewport = { observer, listeners };
+    iconViewports.set(root, viewport);
+  }
+  const { observer, listeners } = viewport;
+  listeners.set(element, update);
+  observer.observe(element);
+  return () => {
+    observer.unobserve(element);
+    listeners.delete(element);
+    if (!listeners.size) {
+      observer.disconnect();
+      iconViewports.delete(root);
+    }
+  };
+}
+
+function ResourceIcon({ name, size, style, immediate, renderIcon: Icon }: {
+  name: string;
+  size: number;
+  style: CSSProperties;
+  immediate: boolean;
+  renderIcon: RenderIcon;
+}) {
+  const { isPaused } = useMotionPolicy();
+  const ref = useRef<HTMLSpanElement>(null);
+  const [nearby, setNearby] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (ref.current && typeof IntersectionObserver !== "undefined" && !immediate) {
+      return observeIcon(ref.current, setNearby);
+    }
+  }, [immediate]);
+  return <span ref={ref} className="resource-icon" style={style}>
+    {!isPaused && (immediate || nearby) && <Icon name={name} size={size} />}
+  </span>;
+}
+
 export type ResourceLaunchState =
   | "idle"
   | "launching"
@@ -34,7 +99,7 @@ export type ResourceLaunchState =
   | "error"
   | "delete-error";
 
-export function SortableGroupTab({
+export const SortableGroupTab = memo(function SortableGroupTab({
   group,
   activeGroup,
   setActiveGroup,
@@ -91,7 +156,7 @@ export function SortableGroupTab({
       )}
     </div>
   );
-}
+});
 
 export function DroppableSubTagSection({ path, children }: { path: string; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: `droppable-subtag-${path}` });
@@ -121,7 +186,7 @@ export function DroppableSubTagSection({ path, children }: { path: string; child
   );
 }
 
-export function SortableSubTagSection({
+export const SortableSubTagSection = memo(function SortableSubTagSection({
   node,
   depth,
   collapsedSubTagPaths,
@@ -207,7 +272,7 @@ export function SortableSubTagSection({
       </DroppableSubTagSection>
     </div>
   );
-}
+});
 
 export function DroppableRootSection({ children, displayMode }: { children: ReactNode; displayMode: string }) {
   const { setNodeRef, isOver } = useDroppable({ id: "droppable-subtag-root" });
@@ -236,7 +301,54 @@ export function DroppableRootSection({ children, displayMode }: { children: Reac
   );
 }
 
-export function SortableResourceRow({
+export function DroppableOrbitDockBar({
+  visible,
+  scopeLabel,
+  alreadyInDock
+}: {
+  visible: boolean;
+  scopeLabel: string;
+  alreadyInDock: boolean;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: "droppable-orbit-dock",
+    disabled: !visible
+  });
+  const transition = useMotionTransition("instant");
+  return (
+    <AnimatePresence initial={false}>
+      {visible && (
+        <m.div
+          ref={setNodeRef}
+          className={`orbit-dock-dropzone ${isOver ? "is-over" : ""} ${alreadyInDock ? "is-already" : ""}`}
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={transition}
+          aria-live="polite"
+        >
+          <LayoutGrid size={16} aria-hidden="true" />
+          <div className="orbit-dock-dropzone-copy">
+            <strong>
+              {isOver
+                ? alreadyInDock
+                  ? "该资源已在 Orbit Dock 中"
+                  : "松开即可移动到 Orbit Dock"
+                : `拖拽到此处或直接拖向屏幕中的 Orbit Dock（${scopeLabel}）`}
+            </strong>
+            <small>
+              {alreadyInDock
+                ? "保持原位置不变，不重复添加"
+                : "资源中心仍会保留原条目，Orbit Dock 中可一键快速启动"}
+            </small>
+          </div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export const SortableResourceRow = memo(function SortableResourceRow({
   item,
   selectedIds,
   batchMode,
@@ -247,6 +359,8 @@ export function SortableResourceRow({
   tripCounts,
   showTripsAction,
   onOpenTrips,
+  inOrbitDock = false,
+  onToggleOrbitDock,
   onToggleFavorite,
   onEdit,
   onDelete,
@@ -258,13 +372,16 @@ export function SortableResourceRow({
   hotkey,
   isOverlay = false,
   isSimple = false,
+  simpleKindLabel,
   densityFactor = 0,
   launchState = "idle",
   isNew = false,
-  isDeleting = false
+  isDeleting = false,
+  galaxyStar,
+  isKeyboardHighlighted = false
 }: {
   item: OrbitItem;
-  selectedIds: string[];
+  selectedIds: ReadonlySet<string>;
   batchMode: boolean;
   busy: boolean;
   onToggleSelected: (id: string, shiftKey?: boolean) => void;
@@ -273,6 +390,8 @@ export function SortableResourceRow({
   tripCounts: Record<string, number>;
   showTripsAction: boolean;
   onOpenTrips: (item: OrbitItem) => void;
+  inOrbitDock?: boolean;
+  onToggleOrbitDock?: (item: OrbitItem) => void;
   onToggleFavorite: (item: OrbitItem) => void;
   onEdit: (item: OrbitItem) => void;
   onDelete: (item: OrbitItem) => void;
@@ -284,10 +403,13 @@ export function SortableResourceRow({
   hotkey?: string;
   isOverlay?: boolean;
   isSimple?: boolean;
+  simpleKindLabel?: string;
   densityFactor?: number;
   launchState?: ResourceLaunchState;
   isNew?: boolean;
   isDeleting?: boolean;
+  galaxyStar?: string;
+  isKeyboardHighlighted?: boolean;
 }) {
   const { effectiveMode, transformsEnabled } = useMotionPolicy();
   const previousFavoriteRef = useRef(item.favorite);
@@ -298,7 +420,7 @@ export function SortableResourceRow({
   const [justFavorited, setJustFavorited] = useState(false);
   const dragDisabled = batchMode || isOverlay || isDeleting || launchState === "launching";
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
+    id: isOverlay ? `${item.id}::overlay` : item.id,
     disabled: dragDisabled
   });
   const dragScale = transformsEnabled ? 1.025 : 1;
@@ -362,8 +484,9 @@ export function SortableResourceRow({
     <article
       ref={setNodeRef}
       style={style}
-      className={`resource-row ${selectedIds.includes(item.id) ? "selected" : ""} ${isDragging ? "placeholder" : isOverlay ? "dragging" : ""} ${isSimple ? "simple-mode" : ""} ${isNew ? "motion-resource-new" : ""} ${isDeleting ? "motion-resource-deleting" : ""}`}
+      className={`resource-row ${selectedIds.has(item.id) ? "selected" : ""} ${isKeyboardHighlighted ? "keyboard-highlighted" : ""} ${isDragging ? "placeholder" : isOverlay ? "dragging" : ""} ${isSimple ? "simple-mode" : ""} ${isNew ? "motion-resource-new" : ""} ${isDeleting ? "motion-resource-deleting" : ""}`}
       data-resource-id={item.id}
+      data-resource-layout={simpleKindLabel ? "list" : undefined}
       data-launch-state={launchState}
       data-motion-state={isDeleting ? "deleting" : isNew ? "new" : undefined}
       data-motion-transform="dnd"
@@ -399,7 +522,8 @@ export function SortableResourceRow({
         <label className="tile-check" onPointerDown={(event) => event.stopPropagation()}>
           <input
             type="checkbox"
-            checked={selectedIds.includes(item.id)}
+            checked={selectedIds.has(item.id)}
+            disabled={busy || isDeleting}
             onClick={(event) => {
               event.stopPropagation();
               onToggleSelected(item.id, event.shiftKey);
@@ -416,9 +540,8 @@ export function SortableResourceRow({
         disabled={busy || launchState === "launching" || isDeleting || isDragging || isOverlay}
       >
         <span className="resource-icon-shell">
-          <span className="resource-icon" style={resourceIconStyle(item)}>
-            {renderIcon({ name: item.icon, size: iconSize })}
-          </span>
+          <ResourceIcon name={item.icon} size={iconSize} style={resourceIconStyle(item)}
+            immediate={isOverlay || isDragging || isKeyboardHighlighted} renderIcon={renderIcon} />
           {launchState !== "idle" && (
             <span className={`resource-launch-status is-${launchState}`} aria-live="polite">
               {launchState === "launching" && <Loader2 size={13} aria-hidden="true" />}
@@ -440,6 +563,7 @@ export function SortableResourceRow({
         </span>
         <span className="resource-copy" title={item.subtitle || item.target}>
           <strong>{item.title}</strong>
+          {simpleKindLabel && <ResourceDetails item={item} label={simpleKindLabel} />}
           {!isSimple && <small>{item.subtitle || item.target}</small>}
           {!isSimple && (
             <span className="resource-group-tags" aria-label="资源标签">
@@ -458,11 +582,25 @@ export function SortableResourceRow({
       </button>
       {!batchMode && !isSimple && !isOverlay && (
         <div className="tile-actions" onPointerDown={(event) => event.stopPropagation()}>
-          {showTripsAction && (
-            <MotionTooltip label="Trips" placement="top">
+          {onToggleOrbitDock && (
+            <MotionTooltip label={inOrbitDock ? "已在 Orbit Dock（点击移出）" : "移动到 Orbit Dock"} placement="top">
               <button
+                type="button"
+                className={`dock-action ${inOrbitDock ? "is-in-dock" : ""}`}
+                aria-label={inOrbitDock ? "从 Orbit Dock 移除" : "移动到 Orbit Dock"}
+                onClick={() => onToggleOrbitDock(item)}
+                disabled={busy || isDragging}
+              >
+                <Pin size={15} fill={inOrbitDock ? "currentColor" : "none"} />
+              </button>
+            </MotionTooltip>
+          )}
+          {showTripsAction && (
+            <MotionTooltip label="Tips" placement="top">
+              <button
+                type="button"
                 className={`trip-action ${tripCounts[item.id] ? "has-trips" : ""}`}
-                aria-label="Trips"
+                aria-label="Tips"
                 onClick={() => onOpenTrips(item)}
                 disabled={busy || isDragging}
               >
@@ -473,6 +611,7 @@ export function SortableResourceRow({
           )}
           <MotionTooltip label="星标" placement="top">
             <button
+              type="button"
               className={`favorite-action ${item.favorite ? "is-favorite" : ""} ${justFavorited ? "just-favorited" : ""}`}
               aria-label="星标"
               onClick={() => onToggleFavorite(item)}
@@ -486,21 +625,110 @@ export function SortableResourceRow({
                 }
               }}
             >
-              {item.favorite ? <img src={localGalaxyAssets.icons.favoriteStar20.src} alt="" /> : <Star size={15} />}
+              {item.favorite && galaxyStar ? (
+                <img src={galaxyStar} alt="" decoding="async" />
+              ) : (
+                <Star size={15} fill={item.favorite ? "currentColor" : "none"} />
+              )}
             </button>
           </MotionTooltip>
           <MotionTooltip label="编辑" placement="top">
-            <button aria-label="编辑" onClick={() => onEdit(item)} disabled={isDragging}>
+            <button type="button" className="edit-action" aria-label="编辑" onClick={() => onEdit(item)} disabled={isDragging}>
               <Pencil size={15} />
             </button>
           </MotionTooltip>
           <MotionTooltip label="删除" placement="top">
-            <button aria-label="删除" onClick={() => onDelete(item)} disabled={busy || isDragging}>
+            <button type="button" className="delete-action" aria-label="删除" onClick={() => onDelete(item)} disabled={busy || isDragging}>
               <Trash2 size={15} />
             </button>
           </MotionTooltip>
         </div>
       )}
+      {!batchMode && isSimple && !isOverlay && (
+        <div className="tile-actions tile-actions-simple" onPointerDown={(event) => event.stopPropagation()}>
+          {onToggleOrbitDock && (
+            <button
+              type="button"
+              className={`dock-action ${inOrbitDock ? "is-in-dock" : ""}`}
+              aria-label={inOrbitDock ? "从 Orbit Dock 移除" : "移动到 Orbit Dock"}
+              title={inOrbitDock ? "已在 Orbit Dock（点击移出）" : "移动到 Orbit Dock"}
+              onClick={() => onToggleOrbitDock(item)}
+              disabled={busy || isDragging}
+            >
+              <Pin size={13} fill={inOrbitDock ? "currentColor" : "none"} />
+            </button>
+          )}
+          {showTripsAction && (
+            <button
+              type="button"
+              className={`trip-action ${tripCounts[item.id] ? "has-trips" : ""}`}
+              aria-label="Tips"
+              title="Tips"
+              onClick={() => onOpenTrips(item)}
+              disabled={busy || isDragging}
+            >
+              <Lightbulb size={13} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`favorite-action ${item.favorite ? "is-favorite" : ""}`}
+            aria-label={item.favorite ? "取消星标" : "星标"}
+            title={item.favorite ? "取消星标" : "星标"}
+            onClick={() => onToggleFavorite(item)}
+            disabled={busy || isDragging}
+          >
+            {item.favorite && galaxyStar ? (
+              <img src={galaxyStar} alt="" decoding="async" />
+            ) : (
+              <Star size={13} fill={item.favorite ? "currentColor" : "none"} />
+            )}
+          </button>
+          <button
+            type="button"
+            className="edit-action"
+            aria-label="编辑"
+            title="编辑"
+            onClick={() => onEdit(item)}
+            disabled={isDragging}
+          >
+            <Pencil size={13} />
+          </button>
+        </div>
+      )}
     </article>
   );
-}
+}, (prev, next) => {
+  if (prev.item !== next.item) return false;
+  if (prev.selectedIds.has(prev.item.id) !== next.selectedIds.has(next.item.id)) return false;
+  if ((prev.tripCounts[prev.item.id] ?? 0) !== (next.tripCounts[next.item.id] ?? 0)) return false;
+  return (
+    prev.batchMode === next.batchMode &&
+    prev.busy === next.busy &&
+    prev.groups === next.groups &&
+    prev.showTripsAction === next.showTripsAction &&
+    prev.inOrbitDock === next.inOrbitDock &&
+    prev.onToggleOrbitDock === next.onToggleOrbitDock &&
+    prev.hotkey === next.hotkey &&
+    prev.isOverlay === next.isOverlay &&
+    prev.isSimple === next.isSimple &&
+    prev.simpleKindLabel === next.simpleKindLabel &&
+    prev.densityFactor === next.densityFactor &&
+    prev.launchState === next.launchState &&
+    prev.isNew === next.isNew &&
+    prev.isDeleting === next.isDeleting &&
+    prev.galaxyStar === next.galaxyStar &&
+    prev.isKeyboardHighlighted === next.isKeyboardHighlighted &&
+    prev.onToggleSelected === next.onToggleSelected &&
+    prev.onOpenItem === next.onOpenItem &&
+    prev.onOpenTrips === next.onOpenTrips &&
+    prev.onToggleFavorite === next.onToggleFavorite &&
+    prev.onEdit === next.onEdit &&
+    prev.onDelete === next.onDelete &&
+    prev.onNewAnimationComplete === next.onNewAnimationComplete &&
+    prev.onDeleteAnimationComplete === next.onDeleteAnimationComplete &&
+    prev.resourceIconStyle === next.resourceIconStyle &&
+    prev.renderIcon === next.renderIcon &&
+    prev.formatLastLaunched === next.formatLastLaunched
+  );
+});

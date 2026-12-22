@@ -12,6 +12,7 @@ import {
   type ReactNode
 } from "react";
 import type { MotionMode } from "../types";
+import { useDesktopSession } from "../desktop/sessionPower";
 import {
   applyMotionRootAttributes,
   currentDocumentWindowState,
@@ -75,11 +76,7 @@ function useSystemReducedMotion(): boolean {
 
 function useMotionWindowState(): MotionWindowState {
   const [documentState, setDocumentState] = useState<MotionWindowState>(currentDocumentWindowState);
-  const [browserWindowFocused, setBrowserWindowFocused] = useState(() =>
-    typeof document === "undefined" ? true : document.hasFocus()
-  );
   const [nativeWindowVisible, setNativeWindowVisible] = useState(true);
-  const [nativeWindowFocused, setNativeWindowFocused] = useState(true);
 
   useEffect(() => {
     const update = () => setDocumentState(currentDocumentWindowState());
@@ -89,36 +86,26 @@ function useMotionWindowState(): MotionWindowState {
   }, []);
 
   useEffect(() => {
-    const handleFocus = () => setBrowserWindowFocused(true);
-    const handleBlur = () => setBrowserWindowFocused(false);
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-    setBrowserWindowFocused(document.hasFocus());
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, []);
-
-  useEffect(() => {
     if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
 
     let disposed = false;
+    let resizeTimer: number | null = null;
     const disposers: Array<() => void> = [];
 
     void import("@tauri-apps/api/window")
       .then(async ({ getCurrentWindow }) => {
         const appWindow = getCurrentWindow();
+        if (disposed) return;
+        let request = 0;
         const update = async () => {
+          const current = ++request;
           try {
-            const [visible, minimized, focused] = await Promise.all([
+            const [visible, minimized] = await Promise.all([
               appWindow.isVisible(),
-              appWindow.isMinimized(),
-              appWindow.isFocused()
+              appWindow.isMinimized()
             ]);
-            if (!disposed) {
+            if (!disposed && current === request) {
               setNativeWindowVisible(visible && !minimized);
-              setNativeWindowFocused(focused);
             }
           } catch {
             // Page visibility remains the safe fallback in browser previews and
@@ -126,13 +113,28 @@ function useMotionWindowState(): MotionWindowState {
           }
         };
 
-        await update();
+        // Window creation starts hidden. A show without a focus change must
+        // wake resources even if it races with native listener registration.
+        const refresh = () => { if (!document.hidden) void update(); };
+        window.addEventListener("orbit:window-revealed", refresh);
+        document.addEventListener("visibilitychange", refresh);
+        disposers.push(
+          () => window.removeEventListener("orbit:window-revealed", refresh),
+          () => document.removeEventListener("visibilitychange", refresh)
+        );
         const [unlistenFocus, unlistenResize] = await Promise.all([
-          appWindow.onFocusChanged((event) => {
-            if (!disposed) setNativeWindowFocused(event.payload);
+          appWindow.onFocusChanged(() => {
             void update();
           }),
-          appWindow.onResized(() => void update())
+          appWindow.onResized(() => {
+            if (resizeTimer !== null) {
+              window.clearTimeout(resizeTimer);
+            }
+            resizeTimer = window.setTimeout(() => {
+              resizeTimer = null;
+              void update();
+            }, 120);
+          })
         ]);
 
         if (disposed) {
@@ -140,6 +142,7 @@ function useMotionWindowState(): MotionWindowState {
           unlistenResize();
         } else {
           disposers.push(unlistenFocus, unlistenResize);
+          void update();
         }
       })
       .catch(() => {
@@ -149,16 +152,15 @@ function useMotionWindowState(): MotionWindowState {
 
     return () => {
       disposed = true;
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = null;
+      }
       disposers.splice(0).forEach((dispose) => dispose());
     };
   }, []);
 
-  return documentState === "visible" &&
-    browserWindowFocused &&
-    nativeWindowVisible &&
-    nativeWindowFocused
-    ? "visible"
-    : "hidden";
+  return documentState === "visible" && nativeWindowVisible ? "visible" : "hidden";
 }
 
 export interface MotionProviderProps {
@@ -169,7 +171,9 @@ export interface MotionProviderProps {
 export function MotionProvider({ children, mode }: MotionProviderProps) {
   const requestedMode = normalizeMotionMode(mode);
   const systemReducedMotion = useSystemReducedMotion();
-  const windowState = useMotionWindowState();
+  const session = useDesktopSession();
+  const visibility = useMotionWindowState();
+  const windowState = session.paused ? "hidden" : visibility;
   const effectiveMode = resolveEffectiveMotionMode(requestedMode, systemReducedMotion);
 
   const policy = useMemo<MotionPolicy>(() => {

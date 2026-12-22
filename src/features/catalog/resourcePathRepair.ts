@@ -19,8 +19,16 @@ export function isLocalPathResource(item: OrbitItem): boolean {
  * Relative paths already carry a portable base and changing them would require
  * a different migration policy rather than a string replacement.
  */
+export function isShellAppTarget(target: string): boolean {
+  return target.trim().toLowerCase().startsWith("shell:appsfolder\\");
+}
+
 export function isPathPrefixRepairable(item: OrbitItem): boolean {
-  return isLocalPathResource(item) && (item.pathMode ?? "absolute") === "absolute";
+  return (
+    isLocalPathResource(item)
+    && (item.pathMode ?? "absolute") === "absolute"
+    && !isShellAppTarget(item.target)
+  );
 }
 
 function isDriveAbsolutePath(value: string): boolean {
@@ -100,7 +108,9 @@ export function buildResourcePathRepairPreview(
           item,
           report,
           eligible: false,
-          reason: "相对路径保留其数据目录或工作区根目录，不使用前缀替换"
+          reason: isShellAppTarget(item.target)
+            ? "Windows 应用（shell:AppsFolder）由系统管理，无需路径前缀替换"
+            : "相对路径保留其数据目录或工作区根目录，不使用前缀替换"
         };
       }
       if (report.status !== "missing") {

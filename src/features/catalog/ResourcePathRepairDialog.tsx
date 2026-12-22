@@ -26,7 +26,7 @@ const statusLabel: Record<ResourcePathStatusReport["status"], string> = {
 };
 
 function statusColor(status?: ResourcePathStatusReport["status"]) {
-  if (status === "available") return "var(--success, #41e0a8)";
+  if (status === "available") return "var(--ok, #41e0a8)";
   if (status === "missing" || status === "invalid") return "var(--danger, #ff7a90)";
   return "var(--warning, #f6b95b)";
 }
@@ -64,10 +64,17 @@ export function ResourcePathRepairDialog({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [acknowledged, setAcknowledged] = useState(false);
   const [applyError, setApplyError] = useState("");
+  const [onlyIssues, setOnlyIssues] = useState(false);
 
   const preview = useMemo(
     () => buildResourcePathRepairPreview(inspectableItems, reportsById, oldPrefix, newPrefix),
     [inspectableItems, reportsById, oldPrefix, newPrefix]
+  );
+  const visiblePreview = useMemo(
+    () => (onlyIssues
+      ? preview.filter((entry) => entry.eligible || entry.report?.status !== "available")
+      : preview),
+    [onlyIssues, preview]
   );
   const candidates = preview.filter((entry) => entry.eligible);
   const candidateIdsSignature = candidates.map((entry) => entry.item.id).join("\u0000");
@@ -166,7 +173,7 @@ export function ResourcePathRepairDialog({
           </button>
         </div>
 
-        <div className="dialog-body" style={{ display: "grid", gap: "var(--space-4)", maxHeight: "62vh", overflowY: "auto" }}>
+        <div className="dialog-body resource-path-repair-body">
           <p style={{ margin: 0, color: "var(--soft)", lineHeight: 1.6 }}>
             检查 app、文件、文件夹和脚本路径；仅缺失的绝对路径可做前缀替换。确认保存时会先在数据目录创建 catalog JSON 备份，随后只修改 OrbitStart 中已选资源记录，不会移动、删除或覆盖目标磁盘文件；相对路径和网络暂不可用路径不会自动替换，可改用“在编辑器中手动修复”。
           </p>
@@ -179,7 +186,7 @@ export function ResourcePathRepairDialog({
             </span>
             <div className="toolbar-actions">
               <button type="button" className="toolbar-btn" onClick={() => void runInspection()} disabled={busy || checking || inspectableItems.length === 0}>
-                <RefreshCcw size={15} />
+                <RefreshCcw size={15} className={checking ? "spin-icon" : ""} />
                 {checking ? "检查中…" : "检查失效资源"}
               </button>
             </div>
@@ -219,13 +226,23 @@ export function ResourcePathRepairDialog({
                   可预览替换 <strong>{candidates.length}</strong> 项，已选择 <strong>{selectedEntries.length}</strong> 项
                 </span>
                 <div className="toolbar-actions">
+                  <button
+                    type="button"
+                    className={`toolbar-btn ${onlyIssues ? "is-active" : ""}`}
+                    onClick={() => setOnlyIssues((prev) => !prev)}
+                    disabled={busy || checking}
+                  >
+                    {onlyIssues ? "显示全部" : "仅显示失效/可修复"}
+                  </button>
                   <button type="button" className="toolbar-btn" onClick={selectAllCandidates} disabled={busy || checking || candidates.length === 0}>选择全部可修复项</button>
                   <button type="button" className="toolbar-btn" onClick={clearSelection} disabled={busy || checking || selectedIds.size === 0}>清空选择</button>
                 </div>
               </div>
 
               <div className="import-preview-list resource-path-repair-list">
-                {preview.map((entry) => {
+                {visiblePreview.length === 0 ? (
+                  <div className="empty-preview">当前筛选下没有失效或可修复项。</div>
+                ) : visiblePreview.map((entry) => {
                   const status = entry.report?.status;
                   const selected = selectedIds.has(entry.item.id);
                   return (
@@ -248,7 +265,7 @@ export function ResourcePathRepairDialog({
                         </div>
                         <div className="item-subtitle" title={entry.item.target}>{entry.item.target}</div>
                         {entry.replacementTarget && (
-                          <div className="item-subtitle" title={entry.replacementTarget} style={{ color: "var(--success, #41e0a8)" }}>
+                          <div className="item-subtitle" title={entry.replacementTarget} style={{ color: "var(--ok, #41e0a8)" }}>
                             预览：{entry.replacementTarget}
                           </div>
                         )}

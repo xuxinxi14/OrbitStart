@@ -5,6 +5,7 @@ import { showAndFocusWindow } from "./windowControls";
 
 interface DesktopShellOptions {
   closeTransientUi: () => void;
+  onEscape?: (event: KeyboardEvent) => boolean;
   focusSearch: () => void;
   openCommandPalette: () => void;
   openCommandBar: () => void;
@@ -28,39 +29,65 @@ function installDragGuard() {
 }
 
 function installTauriEventBridge(options: DesktopShellOptions) {
+  let disposed = false;
   const disposers: Array<() => void> = [];
+  const register = async (registerFn: () => Promise<() => void>) => {
+    const unlisten = await registerFn();
+    if (disposed) {
+      unlisten();
+    } else {
+      disposers.push(unlisten);
+    }
+  };
   const attach = async () => {
     try {
-      disposers.push(await listen("orbit://focus-search", () => {
-        options.focusSearch();
-      }));
-      disposers.push(await listen("orbit://open-command-bar", () => {
-        options.openCommandBar();
-      }));
-      disposers.push(await listen("orbit://open-settings", () => {
-        options.openSettings();
-      }));
-      disposers.push(await listen("orbit://open-panel", (event) => {
-        options.openPanel(event.payload as string);
-      }));
-      disposers.push(await listen("orbit://refresh-resources", () => {
-        void options.refreshResources();
-      }));
-      disposers.push(await listen("orbit://toggle-safe-mode", () => {
-        void options.toggleSafeMode();
-      }));
-      disposers.push(await listen("orbit://focus-group", (event) => {
-        options.focusGroup(event.payload as string);
-      }));
-      disposers.push(await listen("orbit://focus-subtag", (event) => {
-        options.focusSubtag(event.payload as string);
-      }));
+      await register(() =>
+        listen("orbit://focus-search", () => {
+          options.focusSearch();
+        })
+      );
+      await register(() =>
+        listen("orbit://open-command-bar", () => {
+          options.openCommandBar();
+        })
+      );
+      await register(() =>
+        listen("orbit://open-settings", () => {
+          options.openSettings();
+        })
+      );
+      await register(() =>
+        listen("orbit://open-panel", (event) => {
+          options.openPanel(event.payload as string);
+        })
+      );
+      await register(() =>
+        listen("orbit://refresh-resources", () => {
+          void options.refreshResources();
+        })
+      );
+      await register(() =>
+        listen("orbit://toggle-safe-mode", () => {
+          void options.toggleSafeMode();
+        })
+      );
+      await register(() =>
+        listen("orbit://focus-group", (event) => {
+          options.focusGroup(event.payload as string);
+        })
+      );
+      await register(() =>
+        listen("orbit://focus-subtag", (event) => {
+          options.focusSubtag(event.payload as string);
+        })
+      );
     } catch {
       // Browser preview does not provide Tauri's event bridge.
     }
   };
   void attach();
   return () => {
+    disposed = true;
     disposers.splice(0).forEach((dispose) => dispose());
   };
 }
@@ -69,6 +96,7 @@ export function installDesktopShell(options: DesktopShellOptions) {
   const disposers = [
     installKeyboardShortcuts({
       closeTransientUi: options.closeTransientUi,
+      onEscape: options.onEscape,
       openCommandPalette: options.openCommandPalette,
       refreshResources: options.refreshResources
     }),

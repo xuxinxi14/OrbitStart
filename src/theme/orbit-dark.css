@@ -1,0 +1,514 @@
+/* ==========================================
+   ZENTOU WIREFRAME THEME (orbit-dark)
+   ========================================== */
+
+/* 1. Global Background Grid & Typography */
+
+:root[data-theme="orbit-dark"] body:not(.bubble-body):not(.bubble-menu-body),
+:root[data-theme="orbit-dark"] .app-shell,
+:root[data-theme="orbit-dark"] .sidebar {
+  background-color: var(--bg) !important;
+  background-image: 
+    linear-gradient(rgba(180, 150, 120, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(180, 150, 120, 0.07) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+}
+
+:root[data-theme="orbit-dark"] h1,
+:root[data-theme="orbit-dark"] h2,
+:root[data-theme="orbit-dark"] h3,
+:root[data-theme="orbit-dark"] .topbar h1,
+:root[data-theme="orbit-dark"] .setting-card h2,
+:root[data-theme="orbit-dark"] .panel-card h2,
+:root[data-theme="orbit-dark"] .modal-head h2 {
+  font-family: var(--font-title), "Playfair Display", Georgia, "Noto Serif SC", "Microsoft YaHei UI", serif !important;
+  font-weight: 700 !important;
+  font-style: normal !important;
+  color: var(--text) !important;
+  letter-spacing: 0.01em !important;
+  text-shadow: none !important;
+}
+
+:root[data-theme="orbit-dark"] body,
+:root[data-theme="orbit-dark"] button,
+:root[data-theme="orbit-dark"] input,
+:root[data-theme="orbit-dark"] select,
+:root[data-theme="orbit-dark"] textarea {
+  font-family: var(--font-body), Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif !important;
+}
+
+:root[data-theme="orbit-dark"] .eyebrow {
+  font-family: var(--font-title), Georgia, "Microsoft YaHei UI", serif !important;
+  font-weight: 700 !important;
+  font-size: 1rem !important;
+  color: var(--accent) !important;
+  letter-spacing: 0.04em !important;
+}
+
+/* 2. Double-line Topbar & Decorators Purge */
+
+:root[data-theme="orbit-dark"] .topbar {
+  border-bottom: 4px double var(--line) !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+:root[data-theme="orbit-dark"] .topbar::after,
+:root[data-theme="orbit-dark"] .search-shell::before,
+:root[data-theme="orbit-dark"] .group-tabs button.selected::before,
+:root[data-theme="orbit-dark"] .primary-action::after,
+:root[data-theme="orbit-dark"] .status-card::after,
+:root[data-theme="orbit-dark"] .settings-menu::after,
+:root[data-theme="orbit-dark"] .logs-panel::before,
+:root[data-theme="orbit-dark"] .resource-panel::after,
+:root[data-theme="orbit-dark"] .setting-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* 3. Cards & Containers */
+
+:root[data-theme="orbit-dark"] .kpi-card,
+:root[data-theme="orbit-dark"] .surface-panel,
+:root[data-theme="orbit-dark"] .setting-card,
+:root[data-theme="orbit-dark"] .panel-card,
+:root[data-theme="orbit-dark"] .status-card,
+:root[data-theme="orbit-dark"] .settings-menu,
+:root[data-theme="orbit-dark"] .about-stats span,
+:root[data-theme="orbit-dark"] .demo-box,
+:root[data-theme="orbit-dark"] .resource-row,
+:root[data-theme="orbit-dark"] .toast-line,
+:root[data-theme="orbit-dark"] .batch-toolbar {
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+  background: var(--surface) !important;
+  transition:
+    transform var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    background var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .mini-panel {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+/* 4. Tabs & Sidebar Buttons (Marker Highlighter) */
+
+:root[data-theme="orbit-dark"] .group-tabs button,
+:root[data-theme="orbit-dark"] .add-group-tab-pinned {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  margin-right: 8px !important;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .add-group-tab-pinned {
+  margin-right: 0 !important;
+}
+
+:root[data-theme="orbit-dark"] .group-tabs button:hover:not(.selected),
+:root[data-theme="orbit-dark"] .add-group-tab-pinned:hover {
+  background: #fdf6cf !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .group-tabs button.selected {
+  background: var(--accent-2) !important; /* Yellow marker */
+  color: #1a1a1a !important;
+  border: 2px solid var(--line) !important;
+  border-style: solid !important;
+  box-shadow: none !important;
+  transform: translate(1px, 1px) !important;
+}
+
+:root[data-theme="orbit-dark"] .settings-menu button.active {
+  background: var(--accent-2) !important;
+  color: #1a1a1a !important;
+  border: 2px solid var(--line) !important;
+  border-style: double !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="orbit-dark"] .rail-button.active {
+  background: var(--accent) !important; /* Orange-red select marker */
+  border: 1px solid var(--line) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="orbit-dark"] .rail-button:hover,
+:root[data-theme="orbit-dark"] .settings-menu button:hover {
+  background: #fdf6cf !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+}
+
+/* 5. Resource Rows Hover Details */
+
+:root[data-theme="orbit-dark"] .resource-row:hover:not(.placeholder):not(.dragging) {
+  background: #fdf6cf !important;
+  border-color: var(--line) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .resource-row:active {
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .resource-row.selected {
+  border-color: var(--accent) !important;
+  background: #fdf2b8 !important;
+}
+
+:root[data-theme="orbit-dark"] .resource-row:hover .resource-icon {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border-color: var(--line) !important;
+}
+
+/* 6. Buttons & Inputs */
+
+:root[data-theme="orbit-dark"] .primary-action {
+  background: var(--accent) !important; /* Orange-red */
+  color: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  text-shadow: none !important;
+  background-image: none !important;
+  font-weight: 700 !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .primary-action:hover {
+  background: var(--accent) !important;
+  box-shadow: 4px 4px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="orbit-dark"] .primary-action:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .secondary-action,
+:root[data-theme="orbit-dark"] .wide-command {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .secondary-action:hover,
+:root[data-theme="orbit-dark"] .wide-command:hover {
+  background: #fdf6cf !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="orbit-dark"] .secondary-action:active,
+:root[data-theme="orbit-dark"] .wide-command:active {
+  transform: translate(1px, 1px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .danger-action {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .danger-action:active {
+  transform: translate(1px, 1px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .switch-button {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  font-weight: 700 !important;
+  margin-left: 12px !important;
+  transition:
+    transform var(--motion-instant) var(--ease-standard),
+    box-shadow var(--motion-instant) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .switch-button:hover {
+  background: #fdf6cf !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+:root[data-theme="orbit-dark"] .switch-button:active {
+  transform: translate(1px, 1px) !important;
+  box-shadow: 1px 1px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .switch-button.on {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .switch-button.on:hover {
+  background: var(--accent) !important;
+  box-shadow: 3px 3px 0px var(--line) !important;
+  transform: translate(-1px, -1px) !important;
+}
+
+/* 7. Search shell & Dialog fields */
+
+:root[data-theme="orbit-dark"] .setting-list input,
+:root[data-theme="orbit-dark"] .setting-list select,
+:root[data-theme="orbit-dark"] .form-grid input,
+:root[data-theme="orbit-dark"] .form-grid select,
+:root[data-theme="orbit-dark"] .form-grid textarea,
+:root[data-theme="orbit-dark"] .backup-panel textarea,
+:root[data-theme="orbit-dark"] .dialog-body input,
+:root[data-theme="orbit-dark"] .dialog-body select {
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="orbit-dark"] .search-shell {
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="orbit-dark"] .search-shell:focus-within {
+  border-color: var(--line-focus) !important;
+}
+
+:root[data-theme="orbit-dark"] kbd {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="orbit-dark"] input:focus-visible,
+:root[data-theme="orbit-dark"] select:focus-visible,
+:root[data-theme="orbit-dark"] textarea:focus-visible {
+  outline: 2px solid var(--line-focus) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+
+:root[data-theme="orbit-dark"] option {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+}
+
+/* 8. Brand & Icons */
+
+:root[data-theme="orbit-dark"] .brand-orbit {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+}
+
+:root[data-theme="orbit-dark"] .resource-icon,
+:root[data-theme="orbit-dark"] .result-icon,
+:root[data-theme="orbit-dark"] .status-icon {
+  background: var(--surface-soft) !important;
+  background-image: none !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="orbit-dark"] .path-list code {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+/* 9. Settings Modal & Custom Scrollbar */
+
+:root[data-theme="orbit-dark"] .settings-modal-panel {
+  border: 4px double var(--line) !important;
+  box-shadow: var(--shadow-elevated) !important;
+  background-color: var(--bg) !important;
+  background-image: 
+    linear-gradient(rgba(180, 150, 120, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(180, 150, 120, 0.07) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="orbit-dark"] ::-webkit-scrollbar-thumb {
+  background: var(--accent) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="orbit-dark"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-2) !important;
+}
+
+/* 10. KPI Cards (Post-it / Sticky Notes Style) */
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card {
+  border: 1px solid var(--line) !important;
+  border-radius: 2px !important;
+  transition:
+    transform var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(1),
+:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(1) > .kpi-card {
+  background: #fdf5c1 !important; /* Yellow */
+  transform: rotate(-1.5deg) !important;
+  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(1) strong {
+  color: #b86b13 !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(2),
+:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(2) > .kpi-card {
+  background: #e1f5fe !important; /* Blue */
+  transform: rotate(1.2deg) !important;
+  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(2) strong {
+  color: #0284c7 !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(3),
+:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(3) > .kpi-card {
+  background: #ffcdd2 !important; /* Pink */
+  transform: rotate(-2deg) !important;
+  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(3) strong {
+  color: #c73f5c !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:nth-child(4),
+:root[data-theme="orbit-dark"] .kpi-grid > .workbench-kpi-sortable:nth-child(4) > .kpi-card {
+  background: #f0f4c3 !important; /* Lime */
+  transform: rotate(0.8deg) !important;
+  box-shadow: 3px 3px 0px rgba(26,26,26,0.12) !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid > :nth-child(4) strong {
+  color: #7c8520 !important;
+}
+
+:root[data-theme="orbit-dark"] .kpi-grid .kpi-card:hover {
+  transform: scale(1.03) rotate(0deg) !important;
+  box-shadow: 5px 5px 0px rgba(26,26,26,0.18) !important;
+  z-index: 10 !important;
+}
+
+/* 11. Favorite & Card Action Button Hovers */
+
+:root[data-theme="orbit-dark"] .favorite-action.is-favorite {
+  color: var(--accent-2) !important; /* Yellow marker */
+}
+
+:root[data-theme="orbit-dark"] .tile-actions:not(.tile-actions-simple) button {
+  border-right: 1px solid var(--line) !important;
+  color: var(--line) !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions:not(.tile-actions-simple) button:last-child {
+  border-right-color: transparent !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions button:hover {
+  color: #ffffff !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions .dock-action:hover,
+:root[data-theme="orbit-dark"] .tile-actions .dock-action.is-in-dock:hover {
+  background: var(--teal) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions .trip-action:hover {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions .favorite-action:hover {
+  background: var(--accent-2) !important;
+  color: #000000 !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions .edit-action:hover {
+  background: var(--teal) !important;
+}
+
+:root[data-theme="orbit-dark"] .tile-actions .delete-action:hover {
+  background: var(--danger) !important;
+}
+
+/* 4. Zentou Wireframe / Orbit Dark 主题右键菜单 */
+
+:root[data-theme="orbit-dark"] .context-menu {
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 2px 2px 0px var(--line) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-theme="orbit-dark"] .context-menu button {
+  color: var(--text) !important;
+  font-family: var(--font-body), Inter, sans-serif !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="orbit-dark"] .context-menu button:hover:not(:disabled) {
+  background: #fdf6cf !important; /* Marker Yellow */
+  color: var(--text) !important;
+}
+
+:root[data-theme="orbit-dark"] .context-menu button:disabled {
+  color: var(--muted) !important;
+  opacity: 0.45 !important;
+}
+
+:root[data-theme="orbit-dark"] .context-menu .context-separator {
+  background: var(--line) !important;
+  height: 1px !important;
+  margin: 4px 0 !important;
+}

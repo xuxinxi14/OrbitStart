@@ -30,7 +30,7 @@
   width: 19px;
   height: 19px;
   place-items: center;
-  color: var(--text-primary, #f7fbff);
+  color: var(--text, #f7fbff);
   background: color-mix(in srgb, var(--surface-strong, #111827) 88%, transparent);
   border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   border-radius: 999px;
@@ -40,14 +40,14 @@
 }
 
 .resource-launch-status.is-success {
-  color: var(--success, #50d890);
+  color: var(--ok, #50d890);
 }
 
 .resource-row[data-launch-state="success"] .resource-icon-shell::after {
   content: "";
   position: absolute;
   inset: -5px;
-  border: 1px solid color-mix(in srgb, var(--success, #50d890) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok, #50d890) 72%, transparent);
   border-radius: 999px;
   pointer-events: none;
   animation: orbit-resource-success-ring var(--motion-emphasis) var(--ease-enter) both;

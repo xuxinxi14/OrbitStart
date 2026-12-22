@@ -1,4 +1,4 @@
-import { openObsidianNote, readPluginRuntime, recordPluginRuntimeEvent, searchObsidian, searchTrips } from "../lib/native";
+import { hasNativeBridge, openObsidianNote, readPluginRuntime, recordPluginRuntimeEvent, searchObsidian, searchTrips } from "../lib/native";
 import type { OrbitPluginManifest, SearchResult } from "../types";
 import type { PluginContext, RegisteredCommand } from "./api";
 import {
@@ -685,6 +685,28 @@ export class WorkerPluginRuntime {
     if (typeof api !== "string") throw new Error("Plugin host API name must be a string");
     this.requirePermission(requiredCapabilityForHostRequest(api, payload));
 
+    if (this.plugin.id === "workspaces" && api.startsWith("storage:")) {
+      const key = String(payload.key ?? "").trim();
+      if (api === "storage:get" && key.startsWith("launch-plan/")) {
+        const repository = await import("../components/Workspaces/repository");
+        return repository.readLaunchPlan(key.slice("launch-plan/".length));
+      }
+      if (api === "storage:set" && key === "record-launch") {
+        if (typeof payload.value !== "string") throw new Error("缺少工作区 ID");
+        const repository = await import("../components/Workspaces/repository");
+        await repository.recordWorkspaceLaunch(payload.value);
+        return true;
+      }
+      if (hasNativeBridge() && (key === "workspaces" || key === "steps" || api === "storage:list")) {
+        const repository = await import("../components/Workspaces/repository");
+        if (api === "storage:get") return key === "workspaces" ? repository.readWorkspaces() : (await repository.readWorkspaceData()).steps;
+        if (api === "storage:list") {
+          const { workspaces, steps } = await repository.readWorkspaceData();
+          return [...this.listScopedValues("storage", ["workspaces", "steps"]), { key: "workspaces", value: workspaces }, { key: "steps", value: steps }];
+        }
+        throw new Error("请在工作区编辑器保存工作区与步骤");
+      }
+    }
     if (api === "storage:get") return this.readScopedValue("storage", payload.key, payload.fallbackValue);
     if (api === "storage:set") return this.writeScopedValue("storage", payload.key, payload.value);
     if (api === "storage:remove") return this.removeScopedValue("storage", payload.key);
@@ -798,13 +820,14 @@ export class WorkerPluginRuntime {
     return true;
   }
 
-  private listScopedValues(namespace: "settings" | "storage") {
+  private listScopedValues(namespace: "settings" | "storage", omit: string[] = []) {
     const prefix = scopedStoragePrefix(this.plugin.id, namespace);
     const entries: Array<{ key: string; value: unknown }> = [];
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const storageKey = window.localStorage.key(index);
       if (!storageKey?.startsWith(prefix)) continue;
       const key = decodeURIComponent(storageKey.slice(prefix.length));
+      if (omit.includes(key)) continue;
       entries.push({ key, value: readJsonValue(window.localStorage.getItem(storageKey), null) });
     }
     return entries;

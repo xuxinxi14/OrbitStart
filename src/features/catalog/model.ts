@@ -1,6 +1,6 @@
 import type { ItemKind, OrbitGroup, OrbitItem, OrbitItemInput } from "../../types";
 
-export type ImportFilterCode = "uninstall" | "help" | "developer" | "system" | "auxiliary" | "script" | "duplicate";
+export type ImportFilterCode = "builtin" | "uninstall" | "help" | "developer" | "system" | "auxiliary" | "script" | "duplicate";
 
 export type ImportFilterReason = {
   code: ImportFilterCode;
@@ -8,6 +8,7 @@ export type ImportFilterReason = {
 };
 
 const importFilterLabels: Record<ImportFilterCode, string> = {
+  builtin: "系统内置组件",
   uninstall: "卸载/安装维护",
   help: "帮助/文档",
   developer: "开发/终端工具",
@@ -17,26 +18,105 @@ const importFilterLabels: Record<ImportFilterCode, string> = {
   duplicate: "重复入口"
 };
 
+const builtinSystemAumidMarkers = [
+  "microsoft.gethelp",
+  "microsoft.windowsfeedbackhub",
+  "microsoft.windowsfeedback",
+  "microsoft.getstarted",
+  "webexperiencehost",
+  "microsoftcorporationii.quickassist",
+  "windowsbackup",
+  "microsoft.sechealthui",
+  "clicktodoapp",
+  "microsoftcorporationii.microsoftfamily",
+  "microsoft.yourphone",
+  "microsoft.bingnews",
+  "microsoft.bingweather",
+  "microsoft.microsoftsolitairecollection",
+  "microsoft.xboxgamingoverlay",
+  "microsoft.xboxapp",
+  "microsoft.xbox.tcui",
+  "microsoft.gamingapp",
+  "microsoft.xboxspeechtotextoverlay",
+  "microsoft.powerautomatedesktop",
+  "microsoft.windows.administrativetools",
+  "microsoft.windows.controlpanel",
+  "windows.immersivecontrolpanel",
+  "microsoft.windows.shell.rundialog",
+  "microsoft.windows.explorer",
+  "microsoft.windows.remotedesktop",
+  "microsoft.windows.mediaplayer32",
+  "microsoft.549981c3f5f10",
+  "microsoft.mixedreality",
+  "microsoft.microsoft3dviewer",
+  "microsoft.mspaint",
+  "microsoft.people",
+  "microsoft.windowsmaps",
+  "microsoft.oneconnect",
+  "microsoft.wallet",
+  "microsoft.print3d",
+  "microsoft.skypeapp",
+  "microsoft.windowscommunicationsapps",
+  "microsoft.windows.devhome",
+  "microsoft.microsoftofficehub",
+  "microsoft.zunevideo",
+  "{1ac14e77-02e7-4e5d-b744-2eb1ae5198b7}",
+  "{d65231b0-b2f1-4857-a4ce-a8e7c6ea7d27}",
+  "{f38bf404-1d43-42f2-9305-67de0b28fc23}"
+];
+
+const builtinExactTitles = new Set([
+  "入门",
+  "设置",
+  "运行",
+  "服务",
+  "天气",
+  "资讯",
+  "控制面板",
+  "文件资源管理器",
+  "任务管理器",
+  "family",
+  "tips",
+  "settings",
+  "run",
+  "services",
+  "weather",
+  "news",
+  "control panel",
+  "file explorer",
+  "task manager",
+  "game bar",
+  "xbox game bar",
+  "windows media player legacy",
+  "website",
+  "license",
+  "tutorials"
+]);
+
 const importFilterRules: Array<{ code: Exclude<ImportFilterCode, "duplicate">; pattern: RegExp }> = [
+  {
+    code: "builtin",
+    pattern: /\b(get help|feedback hub|quick assist|get started|click to do|steps recorder|magnifier|narrator|on-screen keyboard|live captions|voice access|character map|disk cleanup|iscsi initiator|system configuration|windows security|windows backup|phone link|windows defender firewall|windows administrative tools|windows media player legacy|remote desktop connection|solitaire|power automate)\b|获取帮助|反馈中心|快速助手|单击以执行|步骤记录器|放大镜|讲述人|屏幕键盘|实时字幕|语音访问|字符映射表|磁盘清理|碎片整理|恢复驱动器|系统配置|系统信息|组件服务|防火墙|内存诊断|手机连接|windows\s*备份|windows\s*安全中心|windows\s*工具|远程桌面连接|iscsi\s*发起程序/
+  },
   {
     code: "uninstall",
     pattern: /\b(uninstall|uninstaller|unins\d*|remove|cleanup|repair|installer|installshield|setup wizard|modify installation)\b|卸载|安装维护|修复/
   },
   {
     code: "help",
-    pattern: /\b(faq|help|documentation|manual|readme|guide|tutorial|examples?|sample|samples|docs?|user guide|getting started|revision history|release history|release notes|what'?s new|whatsnew|license|licence|changelog)\b|帮助|文档|说明|示例|手册|教程|常见问题|更新历史/
+    pattern: /\b(faq|help|documentation|manual|readme|guide|tutorial|examples?|sample|samples|docs?|user guide|getting started|revision history|release history|release notes|what'?s new|whatsnew|license|licence|changelog|on the web|support center)\b|帮助|文档|说明|示例|手册|教程|常见问题|更新历史|参考文档|官网/
   },
   {
     code: "developer",
-    pattern: /\b(application verifier|appverif|developer|debug|debuggable|sdk|windows kits?|compiler|command prompt|powershell|terminal|console|shell|cmd|visual studio.*tools|native tools|package manager|nuget|git bash|node\.js command prompt|x64 native|x86 native|cross tools|rtools|msys2?|mingw|ucrt64|bash|nvidia nsight|nsight|ncu-ui|nsys-ui|profiler|redistributable|tools for desktop apps|tools for uwp apps)\b|开发者|调试|编译器|命令提示符|终端/
+    pattern: /\b(application verifier|appverif|developer|debug|debuggable|sdk|windows kits?|compiler|command prompt|powershell|terminal|console|shell|cmd|visual studio.*tools|visual studio installer|windows app cert kit|native tools|package manager|nuget|git bash|node\.js command prompt|x64 native|x86 native|cross tools|rtools|msys2?|mingw|ucrt64|bash|nvidia nsight|nsight|ncu-ui|nsys-ui|profiler|redistributable|tools for desktop apps|tools for uwp apps|commandline \d+)\b|开发者|调试|编译器|命令提示符|终端/
   },
   {
     code: "system",
-    pattern: /\b(disk defragmenter|defragment|dfrgui|event viewer|services|registry editor|regedit|odbc|component services|computer management|device manager|task scheduler|windows tools|system information|performance monitor|resource monitor|print management|memory diagnostic|recovery drive|recoverydrive)\b|磁盘碎片整理|事件查看器|注册表|任务计划|设备管理/
+    pattern: /\b(disk defragmenter|defragment|dfrgui|event viewer|registry editor|regedit|odbc|component services|computer management|device manager|task scheduler|windows tools|system information|performance monitor|resource monitor|print management|memory diagnostic|recovery drive|recoverydrive)\b|磁盘碎片整理|事件查看器|注册表|任务计划|设备管理|计算机管理|性能监视器|资源监视器|odbc\s*数据源/
   },
   {
     code: "auxiliary",
-    pattern: /\b(7-zip file manager|7zfm|database compare|spreadsheet compare|compare|telemetry|diagnostics?|feedback|support|configuration|configurator|configure|updater?|activation|license manager|language selector|language preferences|language settings|office language|setlang|import and export settings)\b|比较|诊断|反馈|支持|配置工具|更新程序|许可证|语言首选项|语言选项/
+    pattern: /\b(7-zip file manager|7zfm|database compare|spreadsheet compare|compare|telemetry|diagnostics?|feedback|support|configuration|configurator|configure|updater?|update utility|check for updates?|activation|license manager|language selector|language preferences|language settings|office language|setlang|import and export settings|troubleshooter|safe mode|team render)\b|比较|诊断|反馈|支持|配置工具|更新程序|更新实用程序|检查更新|许可证|语言首选项|语言选项|安全模式|问题反馈|数位板属性|管理面板/
   }
 ];
 
@@ -59,7 +139,9 @@ function importDuplicateKey(item: OrbitItemInput): string {
 function shortcutWrapperLooksLowValue(text: string): ImportFilterCode | null {
   if (/(^|[\\/\s])(cmd|powershell|pwsh|wscript|cscript|bash|sh|msys2|mingw32|mingw64|ucrt64)\.exe\b/.test(text)) return "developer";
   if (/(^|[\\/\s])(appverif|ncu-ui|nsys-ui|nvvp|rtools|mingw32|mingw64|ucrt64)\.exe\b/.test(text)) return "developer";
-  if (/(^|[\\/\s])(appvlp|dfrgui|mmc|control|rundll32|regedit|eventvwr|services|recoverydrive)\.exe\b/.test(text)) return "system";
+  if (/(^|[\\/\s])(magnify|narrator|osk|livecaptions|voiceaccess|psr|charmap|cleanmgr|iscsicpl|msconfig|msinfo32|mdsched|taskmgr|mstsc|perfmon|resmon|explorer)\.exe\b/.test(text)) return "builtin";
+  if (/(^|[\\/\s])(services|comexp|wf|compmgmt|taskschd|devmgmt|diskmgmt)\.msc\b/.test(text)) return "system";
+  if (/(^|[\\/\s])(appvlp|dfrgui|mmc|control|rundll32|regedit|eventvwr|services|recoverydrive|odbcad32)\.exe\b/.test(text)) return "system";
   if (/(^|[\\/\s])(7zfm|setlang)\.exe\b/.test(text)) return "auxiliary";
   if (/\.(bat|cmd|ps1|vbs|ahk)(\s|$)/.test(text)) return "script";
   if (/\.(chm|hlp|pdf|txt|rtf|htm|html|url)(\s|$)/.test(text)) return "help";
@@ -67,7 +149,16 @@ function shortcutWrapperLooksLowValue(text: string): ImportFilterCode | null {
 }
 
 function shortcutImportFilterReason(item: OrbitItemInput): ImportFilterReason | null {
+  const titleLower = normalizeImportText(item.title);
+  if (builtinExactTitles.has(titleLower)) {
+    return { code: "builtin", label: importFilterLabels.builtin };
+  }
+
   const text = importSearchText(item);
+  if (builtinSystemAumidMarkers.some((marker) => text.includes(marker))) {
+    return { code: "builtin", label: importFilterLabels.builtin };
+  }
+
   const wrapperCode = shortcutWrapperLooksLowValue(text);
   if (wrapperCode) return { code: wrapperCode, label: importFilterLabels[wrapperCode] };
 
@@ -108,7 +199,7 @@ export function buildDefaultImportSelection(kind: "shortcuts" | "bookmarks", ite
 
 export function normalizeList(value: string): string[] {
   return value
-    .split(/[,\n]/)
+    .split(/[,，、\n]/)
     .map((part) => part.trim())
     .filter(Boolean);
 }

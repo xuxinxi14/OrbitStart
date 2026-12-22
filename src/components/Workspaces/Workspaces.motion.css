@@ -9,6 +9,7 @@
 
 .workspace-card {
   transition:
+    transform var(--motion-fast) var(--ease-standard),
     border-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard);
 }

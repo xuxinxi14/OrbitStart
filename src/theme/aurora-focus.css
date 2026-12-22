@@ -1,0 +1,383 @@
+/* ==========================================
+   AURORA FOCUS THEME (GROVE ORGANIC STYLE)
+   ========================================== */
+
+/* 1. Typography Overrides */
+
+:root[data-theme="aurora-focus"] h1,
+:root[data-theme="aurora-focus"] h2,
+:root[data-theme="aurora-focus"] h3,
+:root[data-theme="aurora-focus"] .topbar h1,
+:root[data-theme="aurora-focus"] .setting-card h2,
+:root[data-theme="aurora-focus"] .panel-card h2,
+:root[data-theme="aurora-focus"] .modal-head h2 {
+  font-family: var(--font-title), Georgia, "Playfair Display", serif !important;
+  letter-spacing: 0.01em !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] .kpi-card strong {
+  font-family: var(--font-title), Georgia, serif !important;
+  font-weight: 600 !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] body,
+:root[data-theme="aurora-focus"] button,
+:root[data-theme="aurora-focus"] input,
+:root[data-theme="aurora-focus"] select,
+:root[data-theme="aurora-focus"] textarea {
+  font-family: var(--font-body), Inter, system-ui, sans-serif !important;
+}
+
+:root[data-theme="aurora-focus"] .brand-mark strong,
+:root[data-theme="aurora-focus"] .brand-mark span {
+  font-family: var(--font-body), Inter, sans-serif !important;
+}
+
+:root[data-theme="aurora-focus"] .eyebrow {
+  color: var(--accent) !important;
+  font-family: var(--font-ui), sans-serif !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+}
+
+/* 2. Containers & Cards (Borders & Shadows) */
+
+:root[data-theme="aurora-focus"] .sidebar {
+  background: var(--bg-deep) !important;
+  border-right: 1px solid var(--line) !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="aurora-focus"] .kpi-card,
+:root[data-theme="aurora-focus"] .surface-panel,
+:root[data-theme="aurora-focus"] .setting-card,
+:root[data-theme="aurora-focus"] .panel-card,
+:root[data-theme="aurora-focus"] .status-card,
+:root[data-theme="aurora-focus"] .settings-menu,
+:root[data-theme="aurora-focus"] .about-stats span,
+:root[data-theme="aurora-focus"] .demo-box,
+:root[data-theme="aurora-focus"] .resource-row,
+:root[data-theme="aurora-focus"] .toast-line,
+:root[data-theme="aurora-focus"] .batch-toolbar {
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--radius) !important;
+  background: var(--surface) !important;
+}
+
+:root[data-theme="aurora-focus"] .mini-panel {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="aurora-focus"] .mini-panel strong {
+  color: var(--accent) !important;
+  font-family: var(--font-mono), monospace !important;
+}
+
+/* 3. Interactive Cards Hover & Selected States */
+
+:root[data-theme="aurora-focus"] .resource-row:hover {
+  background: var(--surface-2) !important;
+  border-color: var(--line-strong) !important;
+}
+
+:root[data-theme="aurora-focus"] .resource-row.selected {
+  border-color: var(--accent) !important;
+  background: var(--surface-3) !important;
+}
+
+/* 4. Action Buttons & Input Elements */
+
+:root[data-theme="aurora-focus"] .primary-action {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  background-image: none !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="aurora-focus"] .primary-action:hover {
+  background: #a8422d !important;
+  border-color: #a8422d !important;
+}
+
+:root[data-theme="aurora-focus"] .primary-action:active {
+  background: #8e3523 !important;
+  border-color: #8e3523 !important;
+}
+
+:root[data-theme="aurora-focus"] .secondary-action,
+:root[data-theme="aurora-focus"] .wide-command {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text) !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="aurora-focus"] .secondary-action:hover,
+:root[data-theme="aurora-focus"] .wide-command:hover {
+  background: var(--surface-3) !important;
+  border-color: var(--accent) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] .secondary-action:active,
+:root[data-theme="aurora-focus"] .wide-command:active {
+  background: var(--surface-soft) !important;
+}
+
+:root[data-theme="aurora-focus"] .danger-action {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--danger) !important;
+}
+
+:root[data-theme="aurora-focus"] .danger-action:hover {
+  background: #a8422d !important;
+  border-color: #a8422d !important;
+}
+
+:root[data-theme="aurora-focus"] .switch-button {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--soft) !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="aurora-focus"] .switch-button:hover {
+  background: var(--surface-3) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] .switch-button.on {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--accent) !important;
+}
+
+:root[data-theme="aurora-focus"] .switch-button.on:hover {
+  background: #a8422d !important;
+  border-color: #a8422d !important;
+}
+
+/* Spacing between "详情" and "停用/启用" switch button */
+
+:root[data-theme="aurora-focus"] .switch-button {
+  margin-left: 12px !important;
+}
+
+/* 5. Navigation Rails, Group Tabs & Menu Buttons */
+
+:root[data-theme="aurora-focus"] .group-tabs button,
+:root[data-theme="aurora-focus"] .add-group-tab-pinned {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--soft) !important;
+  margin-right: 8px !important;
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard) !important;
+}
+
+:root[data-theme="aurora-focus"] .add-group-tab-pinned {
+  margin-right: 0 !important;
+}
+
+:root[data-theme="aurora-focus"] .group-tabs button:hover:not(.selected),
+:root[data-theme="aurora-focus"] .add-group-tab-pinned:hover {
+  background: var(--surface-3) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] .group-tabs button.selected {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border-color: var(--accent) !important;
+}
+
+:root[data-theme="aurora-focus"] .settings-menu button.active {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--accent) !important;
+}
+
+:root[data-theme="aurora-focus"] .rail-button.active {
+  background: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="aurora-focus"] .rail-button:hover,
+:root[data-theme="aurora-focus"] .settings-menu button:hover {
+  background: var(--surface-2) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+}
+
+:root[data-theme="aurora-focus"] .window-controls button:hover {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+}
+
+/* 6. Inputs & Search Fields */
+
+:root[data-theme="aurora-focus"] .setting-list input,
+:root[data-theme="aurora-focus"] .setting-list select,
+:root[data-theme="aurora-focus"] .form-grid input,
+:root[data-theme="aurora-focus"] .form-grid select,
+:root[data-theme="aurora-focus"] .form-grid textarea,
+:root[data-theme="aurora-focus"] .backup-panel textarea,
+:root[data-theme="aurora-focus"] .dialog-body input,
+:root[data-theme="aurora-focus"] .dialog-body select {
+  border: 1px solid var(--line) !important;
+  background: var(--field) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="aurora-focus"] .search-shell {
+  border: 1px solid var(--line) !important;
+  background: var(--field) !important;
+  box-shadow: none !important;
+  border-radius: var(--radius) !important;
+}
+
+:root[data-theme="aurora-focus"] .search-shell:focus-within {
+  border-color: var(--accent) !important;
+}
+
+:root[data-theme="aurora-focus"] kbd {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme="aurora-focus"] input:focus-visible,
+:root[data-theme="aurora-focus"] select:focus-visible,
+:root[data-theme="aurora-focus"] textarea:focus-visible {
+  outline: 1px solid var(--accent) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+
+:root[data-theme="aurora-focus"] option {
+  background: var(--bg-deep) !important;
+  color: var(--text) !important;
+}
+
+/* 7. Brand, Icons & Utilities */
+
+:root[data-theme="aurora-focus"] .brand-orbit {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--accent) !important;
+}
+
+:root[data-theme="aurora-focus"] .brand-mark span {
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+
+:root[data-theme="aurora-focus"] .resource-icon,
+:root[data-theme="aurora-focus"] .result-icon,
+:root[data-theme="aurora-focus"] .status-icon {
+  background: var(--surface-2) !important;
+  background-image: none !important;
+  border: 1px solid var(--line) !important;
+  color: var(--accent) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="aurora-focus"] .path-list code {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+}
+
+/* 8. Purge local-galaxy decoration assets completely */
+
+:root[data-theme="aurora-focus"] .topbar::after,
+:root[data-theme="aurora-focus"] .search-shell::before,
+:root[data-theme="aurora-focus"] .group-tabs button.selected::before,
+:root[data-theme="aurora-focus"] .primary-action::after,
+:root[data-theme="aurora-focus"] .status-card::after,
+:root[data-theme="aurora-focus"] .settings-menu::after,
+:root[data-theme="aurora-focus"] .logs-panel::before,
+:root[data-theme="aurora-focus"] .resource-panel::after,
+:root[data-theme="aurora-focus"] .setting-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* 9. Settings Modal Panel Overrides */
+
+:root[data-theme="aurora-focus"] .settings-modal-panel {
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow-elevated) !important;
+  background: var(--bg) !important;
+  border-radius: var(--radius) !important;
+}
+
+/* 10. Scrollbar overrides */
+
+:root[data-theme="aurora-focus"] ::-webkit-scrollbar-thumb {
+  background: var(--accent) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+:root[data-theme="aurora-focus"] ::-webkit-scrollbar-thumb:hover {
+  background: #a8422d !important;
+}
+
+/* 11. KPI counters color mapping */
+
+:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(1) strong {
+  color: var(--accent) !important; /* Rust red */
+}
+
+:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(2) strong {
+  color: var(--ok) !important; /* Green */
+}
+
+:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(3) strong {
+  color: var(--warning) !important; /* Gold */
+}
+
+:root[data-theme="aurora-focus"] .kpi-grid > :nth-child(4) strong {
+  color: var(--muted) !important;
+}
+
+/* 12. Favorite stars color */
+
+:root[data-theme="aurora-focus"] .favorite-action.is-favorite {
+  color: var(--accent) !important;
+}
+
+/* 13. Hover icon micro-animation */
+
+:root[data-theme="aurora-focus"] .resource-row:hover .resource-icon {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border-color: var(--accent) !important;
+}

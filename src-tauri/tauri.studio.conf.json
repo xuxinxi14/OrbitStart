@@ -1,0 +1,41 @@
+{
+  "productName": "OrbitStartStudio",
+  "version": "0.9.4",
+  "mainBinaryName": "OrbitStartStudio",
+  "identifier": "local.orbitstart-studio",
+  "build": {
+    "features": ["studio"],
+    "beforeBuildCommand": "npm.cmd run build -- --mode orbit-studio --outDir output/studio-web",
+    "frontendDist": "../output/studio-web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "OrbitStart Studio",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true,
+        "decorations": false,
+        "visible": false,
+        "backgroundColor": "#070b14"
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/studio-hooks.nsh",
+        "languages": ["SimpChinese", "English"]
+      }
+    }
+  },
+  "plugins": { "updater": null }
+}
+

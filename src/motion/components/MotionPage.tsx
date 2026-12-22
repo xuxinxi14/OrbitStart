@@ -8,6 +8,7 @@ export interface MotionPageProps extends HTMLMotionProps<"div"> {}
 
 export function MotionPage({ children, initial = "hidden", style, ...props }: MotionPageProps) {
   const transition = useMotionTransition("base");
+  const exitTransition = useMotionTransition("stepExit");
   const { animationsEnabled, transformsEnabled } = useMotionPolicy();
   const isPresent = useIsPresent();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -15,11 +16,17 @@ export function MotionPage({ children, initial = "hidden", style, ...props }: Mo
     ? {
         hidden: { opacity: 1 },
         visible: { opacity: 1 },
-        exit: { opacity: 1 }
+        exit: { opacity: 1, transition: exitTransition }
       }
     : transformsEnabled
-      ? motionVariants.page
-      : motionVariants.fade;
+      ? {
+          ...motionVariants.page,
+          exit: { ...motionVariants.page.exit, transition: exitTransition }
+        }
+      : {
+          ...motionVariants.fade,
+          exit: { ...motionVariants.fade.exit, transition: exitTransition }
+        };
 
   useEffect(() => {
     const page = pageRef.current;

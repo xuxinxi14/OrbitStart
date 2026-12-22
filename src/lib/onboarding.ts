@@ -78,8 +78,8 @@ export const SCENARIO_TEMPLATES: ScenarioTemplate[] = [
     ],
     tags: [
       { id: "premiere-editor", title: "Adobe Premiere Pro", kind: "app", target: "C:\\Program Files\\Adobe\\Adobe Premiere Pro 2024\\Adobe Premiere Pro.exe", icon: "Clapperboard", accent: "#99f", group: "edit_tools" },
-      { id: "capcut-editor", title: "剪映专业版", kind: "app", target: "C:\\Users\\[user]\\AppData\\Local\\CapCut\\CapCut.exe", icon: "Scissors", accent: "#00d4aa", group: "edit_tools" },
-      { id: "shots-folder", title: "截图素材文件夹", kind: "folder", target: "C:\\Users\\[user]\\Pictures\\Screenshots", icon: "FolderOpen", accent: "#f6b95b", group: "edit_assets" },
+      { id: "capcut-editor", title: "剪映专业版", kind: "app", target: "%LOCALAPPDATA%\\CapCut\\CapCut.exe", icon: "Scissors", accent: "#00d4aa", group: "edit_tools" },
+      { id: "shots-folder", title: "截图素材文件夹", kind: "folder", target: "%USERPROFILE%\\Pictures\\Screenshots", icon: "FolderOpen", accent: "#f6b95b", group: "edit_assets" },
       { id: "pexels-editor", title: "Pexels 免费素材", kind: "website", target: "https://www.pexels.com", icon: "Image", accent: "#2ea043", group: "edit_sites" },
       { id: "unsplash-editor", title: "Unsplash 高清图片", kind: "website", target: "https://unsplash.com", icon: "Image", accent: "#111", group: "edit_sites" },
       { id: "editing-workspace", title: "剪辑工作区", kind: "action_chain", target: "C:\\Program Files\\Adobe\\Adobe Premiere Pro 2024\\Adobe Premiere Pro.exe\nhttps://www.pexels.com", icon: "Workflow", accent: "#ff7a90", group: "edit_work" }
@@ -89,7 +89,7 @@ export const SCENARIO_TEMPLATES: ScenarioTemplate[] = [
     id: "developer",
     title: "我是开发者",
     subtitle: "代码、终端和部署工具链",
-    description: "开发者全栈工具箱，覆盖编辑器、版本控制、容器化、API 文档 and 云服务平台。",
+    description: "开发者全栈工具箱，覆盖编辑器、版本控制、容器化、API 文档与云服务平台。",
     icon: "Code",
     accent: "#a78bfa",
     groups: [
@@ -98,12 +98,12 @@ export const SCENARIO_TEMPLATES: ScenarioTemplate[] = [
       { id: "dev_work", title: "开发工作区", icon: "PanelsTopLeft", description: "开发与部署工作流" }
     ],
     tags: [
-      { id: "vscode-dev", title: "Visual Studio Code", kind: "app", target: "C:\\Users\\[user]\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", icon: "FileCode2", accent: "#007acc", group: "dev_tools", favorite: true },
+      { id: "vscode-dev", title: "Visual Studio Code", kind: "app", target: "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", icon: "FileCode2", accent: "#007acc", group: "dev_tools", favorite: true },
       { id: "git-bash-dev", title: "Git Bash", kind: "app", target: "C:\\Program Files\\Git\\bin\\bash.exe", icon: "TerminalSquare", accent: "#f05032", group: "dev_tools" },
       { id: "github-dev", title: "GitHub", kind: "website", target: "https://github.com", icon: "Github", accent: "#fff", group: "dev_sites" },
       { id: "npm-dev", title: "NPM 包管理器", kind: "website", target: "https://www.npmjs.com", icon: "Package", accent: "#cb3837", group: "dev_sites" },
       { id: "mdn-dev", title: "MDN Web 文档", kind: "website", target: "https://developer.mozilla.org", icon: "BookOpen", accent: "#000", group: "dev_sites" },
-      { id: "dev-workspace", title: "开发工作区", kind: "action_chain", target: "C:\\Users\\[user]\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe\nC:\\Program Files\\Git\\bin\\bash.exe\nhttps://github.com", icon: "Workflow", accent: "#ff7a90", group: "dev_work" }
+      { id: "dev-workspace", title: "开发工作区", kind: "action_chain", target: "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe\nC:\\Program Files\\Git\\bin\\bash.exe\nhttps://github.com", icon: "Workflow", accent: "#ff7a90", group: "dev_work" }
     ]
   },
   {

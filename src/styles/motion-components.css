@@ -12,7 +12,7 @@
   transform: scale(var(--motion-press-scale));
 }
 
-:root:is([data-motion="full"], [data-motion="standard"]) :is(
+:root:is([data-motion="full"], [data-motion="standard"]):not([data-theme="creative-mode"]):not([data-theme="ink-blue"]):not([data-theme="orbit-dark"]) :is(
   .primary-action,
   .secondary-action,
   .wide-command,

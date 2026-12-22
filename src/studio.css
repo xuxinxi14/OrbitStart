@@ -1,0 +1,124 @@
+/* Shared catalog layouts. A switch only changes presentation, never the sortable tree. */
+.catalog-switch {display:inline-flex;flex-shrink:0;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+.catalog-switch button {display:grid;place-items:center;width:32px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.catalog-switch button:hover {color:var(--text)}
+.catalog-switch button[aria-pressed=true]{color:var(--theme-accent);background:var(--surface);box-shadow:0 1px 4px #0002}
+.resource-panel[data-view] > .section-head {flex-wrap:wrap;gap:10px}
+.resource-panel[data-view] > .section-head .section-actions {align-items:center;flex-wrap:wrap;gap:9px}
+.resource-panel[data-view] {container:catalog / inline-size}
+@container catalog (max-width: 620px){.section-actions .catalog-count{display:none}}
+.hit-key {background:var(--tint);padding:2px 6px;border-radius:4px;font:11px/1.5 var(--font-ui)}
+.workspace-search-hits button:has(.hit-key) {color:var(--theme-accent);border-color:var(--theme-accent);background:var(--tint)}
+:root .resource-panel[data-view=cards] .resource-list.display-simple {gap:12px;align-content:start}
+:root .resource-panel[data-view=cards] .resource-row.simple-mode .resource-copy strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.45}
+:root .resource-panel[data-view=cards] .resource-row.simple-mode .resource-icon :is(img,svg) {width:calc(44px - var(--density-factor,0)*10px);height:calc(44px - var(--density-factor,0)*10px);object-fit:contain}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-row.simple-mode {
+  border:1px solid var(--line);border-radius:12px;background:linear-gradient(153deg,color-mix(in srgb,var(--surface-soft) 75%,var(--surface)),var(--surface));
+  box-shadow:inset 0 1px 0 #ffffff0a,0 2px 4px #10193006;
+}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-row.simple-mode:not(.selected,.keyboard-highlighted):is(:hover,:focus-within){
+  border-color:color-mix(in srgb,var(--theme-accent) 52%,var(--line));box-shadow:0 5px 16px #10204212;
+}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-row.simple-mode:is(.selected,.keyboard-highlighted){
+  background:var(--tint);border-color:var(--theme-accent);box-shadow:0 0 0 1px var(--theme-accent);
+}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-icon:not(:has(img)){
+  color:var(--theme-accent);background:var(--tint);width:44px;height:44px;border-radius:13px
+}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-row.simple-mode .resource-icon svg {width:25px;height:25px}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-icon img {filter:drop-shadow(0 3px 4px #0a152521)}
+:root .resource-panel[data-view=list] .resource-row.simple-mode .resource-copy {min-width:0}
+:root .resource-panel[data-view=list] .resource-row.simple-mode .resource-launch {text-align:left}
+:root[data-theme-style=standard] .resource-panel[data-view=cards] .resource-row .resource-launch {gap:10px}
+:root .view-dashboard .today-rail {display:grid;gap:10px;min-width:0;border-block:1px solid var(--line);padding:15px 0}
+.today-rail :is(button,input),.build-workspace button {background:none;border:none;font:inherit;color:inherit;padding:0;min-width:0}
+.today-rail button,.build-workspace button {cursor:pointer}
+.today-rail .rail-top,.today-rail .rail-top button,.today-rail .rail-task,.today-rail form,.build-workspace button {display:flex;align-items:center;gap:9px;min-width:0}
+.today-rail .rail-top {justify-content:space-between}
+.today-rail .rail-top button:first-child {font-size:15px;font-weight:600;flex-shrink:0}
+.today-rail .rail-top b {color:var(--theme-accent);font:600 13px var(--font-ui)}
+.today-rail .rail-scope,.today-rail .rail-top button+button,.rail-empty,.build-workspace small {color:var(--muted);font-size:12px;line-height:1.65}
+.today-rail .rail-top button+button,.today-rail .rail-scope,.rail-task button+button {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:left}
+.today-rail .rail-task button:first-child {border:1px solid var(--muted);border-radius:50%;display:grid;place-items:center;width:16px;height:16px;flex-shrink:0}
+.today-rail .rail-task button:first-child:not(:hover,:focus-visible) svg {opacity:0}
+.today-rail .rail-task button+button {font-size:13px}
+.today-rail .rail-task small {margin-right:6px;color:var(--theme-accent)}
+.today-rail form {color:var(--muted);background:var(--surface-soft);border-radius:7px;font-size:13px;padding:8px 9px}
+.today-rail form:focus-within {outline:1px solid var(--theme-accent)}
+.today-rail form input {flex:1;outline:none!important;box-shadow:none}
+.today-rail form button {display:grid;color:var(--theme-accent)}
+.today-rail form button:disabled {opacity:.4}
+.today-rail button:hover,.today-rail button:focus-visible {color:var(--theme-accent)}
+.build-workspace {display:grid;gap:6px}
+.build-workspace button {font:600 13px var(--font-ui);color:var(--theme-accent);padding:10px;border-radius:8px;background:var(--tint);text-align:left}
+.build-workspace button svg:last-child {margin-left:auto}
+.overview-detail {order:10;color:var(--muted);font-size:12px}
+.overview-detail summary,.backup-code summary {cursor:pointer;padding:6px 0}
+.overview-detail[open] .workbench-kpi-grid {margin:10px 0;color:var(--text)}
+.focus-panel:not(.compact) {position:relative}
+.session-progress {position:absolute;bottom:0;left:0;background:transparent;width:100%;height:3px;appearance:none;overflow:hidden;border:none}
+.session-progress::-webkit-progress-bar {background:var(--line)}
+.session-progress::-webkit-progress-value {background:var(--theme-accent)}
+.launch-failures .link-repair {display:inline-flex;align-items:center;margin-left:7px;color:var(--theme-accent);background:transparent;border:none;padding:4px;font-weight:600;cursor:pointer}
+.backup-code {font-size:13px;color:var(--muted)}
+.backup-code textarea {width:100%;max-height:200px}
+:root .onboarding-wizard {width:min(730px,94vw);padding:30px 34px;border-radius:20px;max-height:94vh;overflow-y:auto}
+.onboarding-wizard .template-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.onboarding-wizard .template-card {padding:14px;min-height:78px;border-radius:11px;gap:12px}
+.onboarding-wizard .template-info small {white-space:normal;overflow:visible;line-height:1.5}
+.onboarding-wizard .template-info strong {font-size:14px;line-height:1.5}
+.onboarding-wizard .template-icon {background:var(--surface-soft);border-radius:10px}
+.onboarding-wizard .onboarding-step h2 {font-size:26px;line-height:1.35;letter-spacing:-.04em}
+.studio-first-actions {display:flex;align-items:center;gap:12px;margin-top:18px}
+.studio-first-actions button {display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;justify-content:center}
+.studio-first-actions button:last-child {margin-left:auto}
+.studio-first-actions strong {font-size:14px}
+.first-scenes {display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}
+.first-scenes button {position:relative;isolation:isolate;display:grid;align-items:end;aspect-ratio:1.53;overflow:hidden;padding:10px 12px;text-align:left;cursor:pointer;color:white;border-radius:10px;border:none;background:#152335}
+.first-scenes button span,.first-scenes button:after {content:"";position:absolute;inset:0;z-index:-1;background:center/cover no-repeat}
+.first-scenes button:after {background:linear-gradient(transparent 44%,#090d1bd4)}
+.first-scenes button strong {color:white;font-size:13px;font-weight:550}
+.first-scenes [data-look="居中留白"] span {background-image:url("./features/desktop/coast.webp")}
+.first-scenes [data-look="居中留白"] span:before {content:"FRIDAY";position:absolute;inset:29% 0 0;text-align:center;letter-spacing:.35em;font:600 11px/1.5 system-ui;letter-spacing:.32em}
+.first-scenes [data-look="顶部手写"] span {background-image:url("./features/desktop/sakura.webp")}
+.first-scenes [data-look="左侧纵列"] span {background-image:url("./features/desktop/neon.webp")}
+.first-scenes [data-look="右侧工作台"] span {background:radial-gradient(ellipse 90% 67% at 38% 109%,#0b1123 91%,#9bc1ea 94%,#516684 95%,transparent 100%),linear-gradient(155deg,#111927,#445f82)}
+.first-scenes [data-look="右侧工作台"] span:after {content:"";position:absolute;top:9%;right:7%;width:22%;height:19%;border:1px solid #ffffff42;border-radius:4px;background:#ffffff18;box-shadow:0 23px 0 #ffffff24}
+@media(prefers-reduced-motion:no-preference){:root:not([data-motion=minimal],[data-motion=off]) .first-scenes button span {transition:scale .45s cubic-bezier(.22,1,.36,1)}
+.first-scenes button:is(:hover,:focus-visible) span {scale:1.08}}
+@media(max-height:760px){:root .onboarding-wizard{padding:16px 26px}.onboarding-wizard .template-card{padding:10px;min-height:64px}.first-scenes button{aspect-ratio:1.95}}
+:root .onboarding-wizard .template-info small {display:block;text-overflow:clip}
+:root[data-theme-style=standard] .local-tasks .task-handoff {background:var(--surface-soft);border-radius:8px;padding:12px}
+:root[data-theme-style=standard] .local-tasks .task-resume {display:inline-flex;align-items:center;background:var(--tint);border-radius:4px;padding:3px 7px;margin-right:8px}
+:root[data-theme-style=standard] .local-tasks .local-task-row:has(.task-resume) {background:var(--tint);border-radius:7px;padding-inline:10px}
+:root[data-theme-style=standard] .local-tasks .local-task-row {min-height:50px}
+:root[data-theme-style=standard] .local-tasks .local-task-row label input {accent-color:var(--theme-accent);cursor:pointer}
+@media(max-width:620px){.onboarding-wizard .template-grid{grid-template-columns:1fr}.studio-first-actions{flex-wrap:wrap}}
+@media(prefers-reduced-motion:no-preference){
+:root:is([data-motion=standard],[data-motion=full]) .catalog-switch button {transition:color .16s,background .16s}
+:root:is([data-motion=standard],[data-motion=full]) .build-workspace button svg:last-child {transition:translate .2s var(--ease-enter)}
+.build-workspace button:hover svg:last-child {translate:3px 0}
+}
+
+/* Workspace assembly intentionally limits the toolbar to the current operation. */
+.workspace-pick { display:grid; gap:8px; margin:4px 0 14px; padding:12px; border-radius:10px; background:var(--tint); color:var(--text); font-size:13px; }
+.workspace-pick > div { display:flex; flex-wrap:wrap; align-items:center; gap:9px; min-width:0; }
+.workspace-pick > div > span { color:var(--muted); font-size:12px; }
+.workspace-pick .primary-action { margin-inline-start:auto; }
+.workspace-pick .picked-resources button { display:flex; align-items:center; max-width:100%; gap:7px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--text); padding:5px 8px; cursor:pointer; font:inherit; }
+.workspace-pick .picked-resources button:hover { border-color:var(--theme-accent); }
+.picked-resources b { color:var(--theme-accent); font:600 11px var(--font-ui); }
+.picked-resources button span { max-width:145px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.today-rail .rail-top select { min-width:0;max-width:56%;padding:5px 6px;font:500 12px var(--font-ui);color:var(--theme-accent);background:var(--tint);border:1px solid transparent;border-radius:6px;text-overflow:ellipsis;cursor:pointer; }
+.today-rail .rail-top select option { background:var(--surface);color:var(--text) }
+.local-tasks .task-pick { display:flex;gap:10px;align-items:center;min-width:0;flex:1 }
+.local-tasks .task-pick > button { min-width:0;overflow-wrap:anywhere;text-align:left;padding:6px 0;border:none;background:none;font:inherit;color:inherit;cursor:pointer; }
+.local-tasks .task-pick > button:hover { color:var(--theme-accent) }
+.local-tasks .task-pick small { display:block;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:3px;user-select:text }
+.local-tasks .task-pick input:checked + button { color:var(--muted);text-decoration:line-through }
+
+.workspace-search-hits.task-hits { margin-block:5px 10px; }
+.workspace-search-hits.task-hits span { max-width:11em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
+.workspace-search-hits.task-hits button > :is(svg,kbd) { flex:none }
+
+.local-tasks select[aria-label="专注任务"] { max-width:min(330px,42vw); text-overflow:ellipsis; }

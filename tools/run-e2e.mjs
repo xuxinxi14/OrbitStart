@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const host = "127.0.0.1";
-const port = 1422;
+const port = Number(process.env.ORBITSTART_E2E_PORT ?? 1422);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid ORBITSTART_E2E_PORT");
 const e2eBaseUrl = `http://${host}:${port}`;
 const viteCli = path.join(projectRoot, "node_modules", "vite", "bin", "vite.js");
 const playwrightCli = path.join(projectRoot, "node_modules", "@playwright", "test", "cli.js");
@@ -146,15 +147,14 @@ function streamAndWatchForSummary(child) {
     const plainText = text.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "");
     pendingOutput = `${pendingOutput}${plainText}`.slice(-4_096);
 
-    const passed = pendingOutput.match(/\b(\d+)\s+passed\b/);
-    if (passed) {
-      resolveSummary({ exitCode: 0, summary: `${passed[1]} passed` });
-      return;
-    }
-
     const failed = pendingOutput.match(/\b(\d+)\s+failed\b/);
     if (failed) {
       resolveSummary({ exitCode: 1, summary: `${failed[1]} failed` });
+      return;
+    }
+    const passed = pendingOutput.match(/\b(\d+)\s+passed\b/);
+    if (passed) {
+      resolveSummary({ exitCode: 0, summary: `${passed[1]} passed` });
     }
   };
 

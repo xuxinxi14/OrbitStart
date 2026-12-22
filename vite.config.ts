@@ -11,8 +11,11 @@ export default defineConfig({
       // Tauri opens these HTML files directly (see create_bubble_*_window).
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        "task-notice": fileURLToPath(new URL("./task-notice.html", import.meta.url)),
+        "desktop-layer": fileURLToPath(new URL("./desktop-layer.html", import.meta.url)),
         "floating-bubble": fileURLToPath(new URL("./floating-bubble.html", import.meta.url)),
-        "floating-bubble-menu": fileURLToPath(new URL("./floating-bubble-menu.html", import.meta.url))
+        "floating-bubble-menu": fileURLToPath(new URL("./floating-bubble-menu.html", import.meta.url)),
+        "file-desktop-d0": fileURLToPath(new URL("./file-desktop-d0.html", import.meta.url))
       }
     }
   },

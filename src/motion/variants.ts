@@ -12,9 +12,9 @@ export const motionVariants = {
     exit: { opacity: 0, y: 4 }
   },
   page: {
-    hidden: { opacity: 0.96, y: 4 },
+    hidden: { opacity: 0, y: 4 },
     visible: { opacity: 1, y: 0 },
-    exit: { opacity: 0.96, y: -2 }
+    exit: { opacity: 0, y: -3 }
   },
   backdrop: {
     hidden: { opacity: 0 },

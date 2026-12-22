@@ -1,6 +1,30 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod appbar;
+mod catalog_batch;
+mod desktop_layer;
+mod displays;
+mod file_desktop;
+mod focus;
+mod local_tasks;
+mod media;
+mod obsidian_page;
+mod obsidian_write;
 mod portable;
+mod session_power;
+#[cfg(windows)]
+mod shell_icon;
+mod spectrum;
+mod taskbar;
+mod wallpaper_engine;
+mod window_dock;
+#[cfg(windows)]
+mod windows_apps;
+#[cfg(windows)]
+mod windows_process;
+mod workspace_check;
+mod workspace_selection;
+mod workspace_store;
 
 use base64::{engine::general_purpose, Engine as _};
 use portable::{
@@ -213,6 +237,8 @@ struct AppState {
 #[serde(rename_all = "camelCase")]
 struct CatalogSnapshot {
     items: Vec<OrbitItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    item_count: Option<usize>,
     groups: Vec<OrbitGroup>,
     commands: Vec<OrbitCommand>,
     plugins: Vec<PluginManifest>,
@@ -255,9 +281,13 @@ struct CatalogExport {
     #[serde(default)]
     trips: Vec<Trip>,
     #[serde(default)]
+    local_tasks: Vec<local_tasks::LocalTask>,
+    #[serde(default)]
     plugins: Vec<PluginManifest>,
     #[serde(default)]
     active_theme_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace_data: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -375,7 +405,10 @@ struct ImportResult {
     updated: usize,
     skipped: usize,
     trips_imported: usize,
+    tasks_imported: usize,
     item_ids: Vec<String>,
+    #[serde(flatten)]
+    workspaces: Option<workspace_store::Restored>,
 }
 
 #[derive(Clone)]
@@ -388,22 +421,12 @@ struct ShortcutCacheEntry {
     arguments: String,
     working_directory: String,
     icon_location: String,
-    icon_data: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
 struct IconHydrationInput {
     key: String,
     shortcut: String,
     source: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct IconHydrationOutput {
-    key: String,
-    icon: String,
 }
 
 fn now_string() -> String {
@@ -487,12 +510,46 @@ fn resolve_item_target(item: &OrbitItem) -> Result<String, String> {
     Ok(resolved.to_string_lossy().to_string())
 }
 
+fn is_shell_app_target(target: &str) -> bool {
+    #[cfg(windows)]
+    {
+        windows_apps::is_shell_app_target(target)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = target;
+        false
+    }
+}
+
 fn item_path_status(item: &OrbitItem) -> Result<ResourcePathStatusReport, String> {
     if !resource_kind_supports_relative_paths(&item.kind) {
         return Err(format!(
             "Resource '{}' ({}) does not have a local path to inspect",
             item.title, item.kind
         ));
+    }
+    if is_shell_app_target(&item.target) {
+        #[cfg(windows)]
+        let exists = windows_apps::shell_app_exists(&item.target);
+        #[cfg(not(windows))]
+        let exists = false;
+        return Ok(ResourcePathStatusReport {
+            path_mode: item.path_mode,
+            target: item.target.clone(),
+            base_path: item.base_path.clone(),
+            resolved_path: Some(item.target.clone()),
+            status: if exists {
+                portable::ResourcePathStatus::Available
+            } else {
+                portable::ResourcePathStatus::Missing
+            },
+            message: if exists {
+                None
+            } else {
+                Some("未找到对应的已安装 Windows 应用".to_string())
+            },
+        });
     }
     Ok(inspect_resource_path(
         &app_data_dir()?,
@@ -531,7 +588,7 @@ fn open_db() -> Result<Connection, String> {
     open_database_connection()
 }
 
-const CURRENT_SCHEMA_VERSION: i32 = 8;
+const CURRENT_SCHEMA_VERSION: i32 = 13;
 
 #[derive(Clone, Copy)]
 struct DatabaseMigration {
@@ -540,7 +597,7 @@ struct DatabaseMigration {
     apply: fn(&Connection) -> Result<(), String>,
 }
 
-const DATABASE_MIGRATIONS: [DatabaseMigration; 8] = [
+const DATABASE_MIGRATIONS: [DatabaseMigration; 13] = [
     DatabaseMigration {
         version: 1,
         name: "initial_core_schema",
@@ -580,6 +637,31 @@ const DATABASE_MIGRATIONS: [DatabaseMigration; 8] = [
         version: 8,
         name: "resource_path_modes",
         apply: migration_008_resource_path_modes,
+    },
+    DatabaseMigration {
+        version: 9,
+        name: "local_tasks",
+        apply: local_tasks::migrate,
+    },
+    DatabaseMigration {
+        version: 10,
+        name: "task_details",
+        apply: local_tasks::add_details,
+    },
+    DatabaseMigration {
+        version: 11,
+        name: "task_reminders_and_focus",
+        apply: focus::migrate,
+    },
+    DatabaseMigration {
+        version: 12,
+        name: "transactional_workspaces",
+        apply: workspace_store::migrate,
+    },
+    DatabaseMigration {
+        version: 13,
+        name: "task_rich_fields",
+        apply: local_tasks::add_rich_fields,
     },
 ];
 
@@ -773,6 +855,10 @@ fn bootstrap_database_data(conn: &Connection) -> Result<(), String> {
 
         if count == 0 {
             let mut seeds = seed_items();
+            // Never ship a shortcut to the developer's checkout on a fresh install.
+            seeds.retain(|item| {
+                item.title != "OrbitStart workspace" && item.title != "Morning workspace"
+            });
             seeds.reverse();
             for item in seeds {
                 insert_item(conn, &item)?;
@@ -1149,7 +1235,7 @@ mod database_migration_tests {
 
         assert_eq!(
             schema_version(&conn).expect("schema version should read"),
-            8
+            CURRENT_SCHEMA_VERSION
         );
         assert!(column_exists(&conn, "items", "arguments"));
         assert!(column_exists(&conn, "items", "sort_order"));
@@ -1171,7 +1257,7 @@ mod database_migration_tests {
 
         assert_eq!(
             schema_version(&conn).expect("schema version should read"),
-            8
+            CURRENT_SCHEMA_VERSION
         );
         let values: (String, String, i64, String, Option<String>) = conn
             .query_row(
@@ -1252,7 +1338,7 @@ mod database_migration_tests {
 
         assert_eq!(
             schema_version(&conn).expect("schema version should read"),
-            8
+            CURRENT_SCHEMA_VERSION
         );
         assert!(column_exists(&conn, "items", "arguments"));
         assert!(column_exists(&conn, "items", "sort_order"));
@@ -1300,7 +1386,7 @@ mod database_migration_tests {
         };
         assert_eq!(
             schema_version(&conn).expect("schema version should read"),
-            8
+            CURRENT_SCHEMA_VERSION
         );
         assert_eq!(schema_after, schema_before);
         assert!(backup_files(&database).is_empty());
@@ -1374,7 +1460,7 @@ mod database_migration_tests {
 
 fn ensure_default_settings(conn: &Connection) -> Result<(), String> {
     for (key, value) in [
-        ("active_theme_id", "local-galaxy"),
+        ("active_theme_id", "orbit-system"),
         ("motion_mode", "standard"),
         ("safe_mode", "false"),
         ("density", "comfortable"),
@@ -1441,7 +1527,7 @@ fn app_settings(conn: &Connection) -> Result<AppSettings, String> {
     .to_string();
 
     Ok(AppSettings {
-        active_theme_id: setting(conn, "active_theme_id", "local-galaxy")?,
+        active_theme_id: setting(conn, "active_theme_id", "orbit-system")?,
         motion_mode,
         safe_mode: setting(conn, "safe_mode", "false")? == "true",
         density: setting(conn, "density", "comfortable")?,
@@ -2191,12 +2277,15 @@ fn default_theme(
 }
 
 fn builtin_themes() -> Vec<ThemeManifest> {
-    vec![
+    let mut themes: Vec<ThemeManifest> =
+        serde_json::from_str(include_str!("../../src/theme/foundation.json"))
+            .expect("invalid built-in OrbitStart themes");
+    themes.extend([
         default_theme(
             "local-galaxy",
             "Local Galaxy",
             "OrbitStart",
-            "深空、暗金和青绿高光组成的默认桌面 GUI 主题。",
+            "多层星云和深空纹理，启用后会加载额外图像。",
             &[
                 ("--font-ui", "\"Segoe UI\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", system-ui, sans-serif"),
                 ("--font-title", "\"Noto Serif SC\", \"Source Han Serif SC\", \"Microsoft YaHei UI\", serif"),
@@ -2288,28 +2377,29 @@ fn builtin_themes() -> Vec<ThemeManifest> {
             "OrbitStart",
             "人民平台：块状粗体风格，活动海报能量：奶油色背景上的蓝、橙、红配色。",
             &[
-                ("--font-ui", "Inter, system-ui, sans-serif"),
-                ("--font-body", "Inter, system-ui, sans-serif"),
-                ("--font-title", "\"Alfa Slab One\", Impact, sans-serif"),
-                ("--font-mono", "\"Cascadia Mono\", monospace"),
+                ("--font-ui", "Inter, \"Microsoft YaHei UI\", \"PingFang SC\", system-ui, sans-serif"),
+                ("--font-body", "Inter, \"Microsoft YaHei UI\", \"PingFang SC\", system-ui, sans-serif"),
+                ("--font-title", "\"Alfa Slab One\", Impact, \"Microsoft YaHei UI\", sans-serif"),
+                ("--font-mono", "\"Cascadia Mono\", \"Consolas\", monospace"),
                 ("--bg-deep", "#ECE6D5"),
                 ("--bg", "#F7F3E7"),
                 ("--app-bg", "#F7F3E7"),
                 ("--rail", "#ECE6D5"),
-                ("--surface", "#2b3fd4"),
-                ("--surface-2", "#3446DF"),
+                ("--surface", "#ffffff"),
+                ("--surface-2", "#ECE6D5"),
                 ("--surface-3", "#F48B29"),
-                ("--surface-strong", "#1e2cb0"),
-                ("--surface-soft", "rgba(247, 243, 231, 0.08)"),
+                ("--surface-strong", "#ffffff"),
+                ("--surface-soft", "rgba(24, 24, 26, 0.06)"),
                 ("--field", "#ffffff"),
                 ("--field-strong", "#fdfdfd"),
                 ("--line", "#18181A"),
                 ("--line-strong", "#18181A"),
                 ("--line-focus", "#F48B29"),
-                ("--text", "#ffffff"),
-                ("--soft", "#ECE6D5"),
-                ("--muted", "#ECE6D5"),
+                ("--text", "#18181A"),
+                ("--soft", "#3a3a40"),
+                ("--muted", "#5a5a62"),
                 ("--accent", "#F48B29"),
+                ("--on-accent", "#ffffff"),
                 ("--accent-2", "#E33D2D"),
                 ("--accent-3", "#2b3fd4"),
                 ("--ok", "#26A65B"),
@@ -2828,7 +2918,8 @@ fn builtin_themes() -> Vec<ThemeManifest> {
                 ("--focus-ring", "0 0 0 4px rgba(245, 158, 11, 0.24)"),
             ],
         ),
-    ]
+    ]);
+    themes
 }
 
 fn read_local_themes() -> Result<Vec<ThemeManifest>, String> {
@@ -2882,64 +2973,15 @@ fn display_title_from_path(path: &Path) -> String {
 }
 
 fn associated_icon_base64(path: &Path) -> Option<String> {
-    if !path.exists() {
-        return None;
-    }
-
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     {
-        let script = r#"
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type -AssemblyName System.Drawing
-$Path = '[PATH_PLACEHOLDER]'
-if (-not (Test-Path -LiteralPath $Path)) { exit 0 }
-$realPath = $Path
-if ($Path.EndsWith('.lnk', [System.StringComparison]::OrdinalIgnoreCase)) {
-    $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut($Path)
-    if ($shortcut -and $shortcut.TargetPath) {
-        $realPath = $shortcut.TargetPath
+        shell_icon::load(path)
     }
-}
-if (-not (Test-Path -LiteralPath $realPath)) { exit 0 }
-$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($realPath)
-if (-not $icon) { exit 0 }
-$bitmap = $icon.ToBitmap()
-$stream = New-Object System.IO.MemoryStream
-$bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-$bytes = $stream.ToArray()
-$stream.Dispose()
-$bitmap.Dispose()
-$icon.Dispose()
-'data:image/png;base64,' + [Convert]::ToBase64String($bytes)
-"#;
-        let escaped_path = path.to_string_lossy().to_string().replace("'", "''");
-        let final_script = script.replace("[PATH_PLACEHOLDER]", &escaped_path);
-
-        let mut cmd = ProcessCommand::new("powershell");
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000);
-
-        let output = cmd
-            .args([
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                &final_script,
-            ])
-            .output()
-            .ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let icon = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if icon.starts_with("data:image/") {
-            return Some(icon);
-        }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
     }
-
-    None
 }
 
 fn run_sta_powershell(script: &str) -> Result<Option<String>, String> {
@@ -3678,11 +3720,17 @@ fn item_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OrbitItem> {
 }
 
 fn all_items(conn: &Connection) -> Result<Vec<OrbitItem>, String> {
+    catalog_items(conn, false)
+}
+
+fn catalog_items(conn: &Connection, defer_images: bool) -> Result<Vec<OrbitItem>, String> {
     let mut stmt = conn
         .prepare(
             r#"
             SELECT id, title, subtitle, kind, group_id, target, aliases_json, tags_json,
-                   icon, accent, favorite, launch_count, last_launched_at, sort_order, arguments, sub_tag,
+                   CASE WHEN ?1 AND substr(icon,1,11)='data:image/'
+                        THEN 'orbit-icon:' || CAST(updated_at AS INTEGER) || ':' || id ELSE icon END,
+                   accent, favorite, launch_count, last_launched_at, sort_order, arguments, sub_tag,
                    path_mode, base_path
             FROM items
             ORDER BY sort_order ASC, title COLLATE NOCASE ASC
@@ -3691,11 +3739,42 @@ fn all_items(conn: &Connection) -> Result<Vec<OrbitItem>, String> {
         .map_err(|error| format!("Failed to prepare item query: {error}"))?;
 
     let rows = stmt
-        .query_map([], item_from_row)
+        .query_map([defer_images], item_from_row)
         .map_err(|error| format!("Failed to query items: {error}"))?;
 
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("Failed to map items: {error}"))
+}
+
+// Resolve only database IDs, never paths supplied by the renderer. Even when a
+// user chose a large image, keep just one oversized result in flight at a time.
+#[tauri::command]
+async fn catalog_icons(ids: Vec<String>) -> Result<Vec<Option<String>>, String> {
+    if ids.len() > 32 {
+        return Err("每批最多读取 32 个图标".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_db()?;
+        let mut stmt = conn
+            .prepare("SELECT icon FROM items WHERE id=?1 AND substr(icon,1,11)='data:image/'")
+            .map_err(|e| e.to_string())?;
+        let mut result = Vec::with_capacity(ids.len());
+        let mut bytes = 0;
+        for id in ids {
+            let icon: Option<String> = stmt
+                .query_row([id], |row| row.get(0))
+                .optional()
+                .map_err(|e| e.to_string())?;
+            bytes += icon.as_ref().map_or(0, String::len);
+            result.push(icon);
+            if bytes >= 1024 * 1024 {
+                break;
+            }
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn plugin_logs(conn: &Connection, limit: usize) -> Result<Vec<PluginLog>, String> {
@@ -3747,25 +3826,60 @@ fn log_plugin_event_raw(plugin_id: &str, level: &str, message: &str) -> Result<(
 }
 
 #[tauri::command]
-fn catalog_snapshot() -> Result<CatalogSnapshot, String> {
+fn catalog_snapshot(scope: Option<String>) -> Result<CatalogSnapshot, String> {
     let conn = open_db()?;
     let plugins = all_plugins(&conn)?;
+    // Plugin callers omit scope and retain the original full snapshot contract.
+    let summary = scope.as_deref() == Some("aux");
+    let include_logs = !matches!(scope.as_deref(), Some("main" | "aux"));
     Ok(CatalogSnapshot {
-        items: all_items(&conn)?,
+        items: if summary {
+            Vec::new()
+        } else {
+            catalog_items(&conn, scope.as_deref() == Some("main"))?
+        },
+        item_count: if summary {
+            Some(count_items(&conn)?)
+        } else {
+            None
+        },
         groups: all_groups(&conn)?,
         commands: default_commands(&plugins),
         plugins,
         themes: all_themes()?,
         settings: app_settings(&conn)?,
-        logs: plugin_logs(&conn, 60)?,
+        logs: if include_logs {
+            plugin_logs(&conn, 60)?
+        } else {
+            Vec::new()
+        },
     })
 }
 
 #[tauri::command]
-fn window_appearance() -> Result<WindowAppearance, String> {
+fn catalog_logs() -> Result<Vec<PluginLog>, String> {
+    plugin_logs(&open_db()?, 60)
+}
+
+fn count_items(conn: &Connection) -> Result<usize, String> {
+    conn.query_row("SELECT COUNT(*) FROM items", [], |row| row.get(0))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn catalog_count() -> Result<usize, String> {
+    count_items(&open_db()?)
+}
+
+#[tauri::command]
+fn window_appearance(window: tauri::WebviewWindow) -> Result<WindowAppearance, String> {
     let conn = open_db()?;
     Ok(WindowAppearance {
-        themes: all_themes()?,
+        themes: if matches!(window.label(), "floating-bubble" | "floating-bubble-menu") {
+            Vec::new()
+        } else {
+            all_themes()?
+        },
         settings: app_settings(&conn)?,
     })
 }
@@ -4274,75 +4388,6 @@ fn get_workspace_hotkeys() -> Result<std::collections::HashMap<String, String>, 
         }
     }
     Ok(map)
-}
-
-#[tauri::command]
-fn update_workspace_hotkey(
-    app: tauri::AppHandle,
-    workspace_id: String,
-    new_hotkey: Option<String>,
-) -> Result<(), String> {
-    #[cfg(desktop)]
-    {
-        use tauri_plugin_global_shortcut::GlobalShortcutExt;
-
-        let conn = open_db().map_err(|e| e.to_string())?;
-        let setting_key = format!("hotkey_workspace:{}", workspace_id);
-        let old_hotkey = setting(&conn, &setting_key, "").unwrap_or_default();
-
-        let shortcut_manager = app.global_shortcut();
-
-        if !old_hotkey.is_empty() {
-            let normalized_old = normalize_hotkey(&old_hotkey);
-            if let Ok(old_shortcut) =
-                normalized_old.parse::<tauri_plugin_global_shortcut::Shortcut>()
-            {
-                let _ = shortcut_manager.unregister(old_shortcut);
-            }
-        }
-
-        if let Some(ref hotkey) = new_hotkey {
-            if !hotkey.is_empty() {
-                let normalized_new = normalize_hotkey(hotkey);
-                let new_shortcut = normalized_new
-                    .parse::<tauri_plugin_global_shortcut::Shortcut>()
-                    .map_err(|e| format!("解析快捷键失败，格式可能不正确: {}", e))?;
-
-                let _ = shortcut_manager.register(new_shortcut);
-            }
-        }
-
-        if let Some(ref hotkey) = new_hotkey {
-            if !hotkey.is_empty() {
-                set_setting_value(&conn, &setting_key, hotkey)?;
-            } else {
-                conn.execute("DELETE FROM settings WHERE key = ?1", params![&setting_key])
-                    .map_err(|e| e.to_string())?;
-            }
-        } else {
-            conn.execute("DELETE FROM settings WHERE key = ?1", params![&setting_key])
-                .map_err(|e| e.to_string())?;
-        }
-
-        Ok(())
-    }
-    #[cfg(not(desktop))]
-    {
-        let conn = open_db().map_err(|e| e.to_string())?;
-        let setting_key = format!("hotkey_workspace:{}", workspace_id);
-        if let Some(ref hotkey) = new_hotkey {
-            if !hotkey.is_empty() {
-                set_setting_value(&conn, &setting_key, hotkey)?;
-            } else {
-                conn.execute("DELETE FROM settings WHERE key = ?1", params![&setting_key])
-                    .map_err(|e| e.to_string())?;
-            }
-        } else {
-            conn.execute("DELETE FROM settings WHERE key = ?1", params![&setting_key])
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    }
 }
 
 #[tauri::command]
@@ -4969,7 +5014,7 @@ fn file_modified_at(path: &Path) -> String {
         .and_then(|metadata| metadata.modified())
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|duration| duration.as_secs().to_string())
+        .map(|duration| format!("{}.{:09}", duration.as_secs(), duration.subsec_nanos()))
         .unwrap_or_else(now_string)
 }
 
@@ -5139,11 +5184,15 @@ fn parse_obsidian_file(
     file: &Path,
     indexed_at: &str,
 ) -> Result<(ObsidianNoteIndex, Vec<ObsidianTask>), String> {
+    let version = file_modified_at(file);
     let content = fs::read_to_string(file)
         .map_err(|error| format!("Failed to read Markdown file {}: {error}", file.display()))?;
+    if file_modified_at(file) != version {
+        return Err("读取时笔记发生变化，请稍后重试".into());
+    }
     let relative_path = relative_path_for(vault_root, file);
     let file_path = file.to_string_lossy().to_string();
-    let modified_at = file_modified_at(file);
+    let modified_at = version;
     let title = extract_markdown_title(&content, file);
     let tags = extract_tags(&content);
     let frontmatter = extract_frontmatter(&content);
@@ -5342,6 +5391,10 @@ fn scan_obsidian_vault(
     let root = normalize_obsidian_vault_path(&vault.path)?;
     let mut files = Vec::new();
     collect_markdown_files(&root, &mut files);
+    let mut db = conn;
+    let conn = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| format!("无法启动笔记索引事务，{error}"))?;
     let indexed_at = now_string();
     let mut note_count = 0_u32;
     let mut task_count = 0_u32;
@@ -5391,8 +5444,10 @@ fn scan_obsidian_vault(
         params![&vault.id, indexed_at, note_count, task_count],
     )
     .map_err(|error| format!("Failed to update Obsidian vault scan metadata: {error}"))?;
+    conn.commit()
+        .map_err(|error| format!("保存笔记索引失败，{error}"))?;
     let _ = app.emit("orbit://obsidian-changed", ());
-    let vault = get_obsidian_vault(&conn, &vault.id)?
+    let vault = get_obsidian_vault(&db, &vault.id)?
         .ok_or_else(|| "Obsidian vault not found after scan".to_string())?;
     Ok(ObsidianScanResult {
         vault,
@@ -5467,60 +5522,6 @@ fn list_obsidian_note_tasks(note_id: String) -> Result<Vec<ObsidianTask>, String
         .map_err(|error| format!("Failed to query Obsidian note tasks: {error}"))?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("Failed to map Obsidian note tasks: {error}"))
-}
-
-#[tauri::command]
-fn toggle_obsidian_task_completion(
-    app: tauri::AppHandle,
-    task_id: String,
-) -> Result<ObsidianTask, String> {
-    let conn = open_db()?;
-    let task =
-        get_obsidian_task(&conn, &task_id)?.ok_or_else(|| "Obsidian task not found".to_string())?;
-    let new_completed = !task.completed;
-    let file_path = PathBuf::from(&task.file_path);
-
-    // Read file content
-    let content = std::fs::read_to_string(&file_path)
-        .map_err(|error| format!("Failed to read Obsidian note: {error}"))?;
-
-    // Modify the specific line's checkbox
-    let lines: Vec<&str> = content.lines().collect();
-    if task.line_number > 0 && (task.line_number as usize) <= lines.len() {
-        let line_idx = (task.line_number - 1) as usize;
-        let line = lines[line_idx];
-        let new_line = if new_completed {
-            // Mark as completed: - [ ] -> - [x] or - [ ] -> -[x]
-            line.replace("- [ ]", "- [x]").replace("-[ ]", "-[x]")
-        } else {
-            // Mark as incomplete: - [x] -> - [ ] or -[x] -> -[ ]
-            line.replace("- [x]", "- [ ]").replace("-[x]", "-[ ]")
-        };
-
-        if new_line != line {
-            let mut new_lines = lines.to_vec();
-            new_lines[line_idx] = &new_line;
-            let new_content = new_lines.join("\n");
-            std::fs::write(&file_path, &new_content)
-                .map_err(|error| format!("Failed to write Obsidian note: {error}"))?;
-        }
-    }
-
-    // Update database
-    let now = now_string();
-    conn.execute(
-        "UPDATE obsidian_tasks SET completed = ?2, completed_at = ?3, modified_at = ?4 WHERE id = ?1",
-        params![task_id, new_completed as i64, if new_completed { Some(now.clone()) } else { None }, now],
-    ).map_err(|error| format!("Failed to update task completion status: {error}"))?;
-
-    // Return updated task
-    let updated = get_obsidian_task(&conn, &task_id)?
-        .ok_or_else(|| "Task not found after update".to_string())?;
-
-    // Emit change event
-    let _ = app.emit("orbit://obsidian-changed", ());
-
-    Ok(updated)
 }
 
 fn get_obsidian_task(conn: &Connection, id: &str) -> Result<Option<ObsidianTask>, String> {
@@ -5755,6 +5756,8 @@ async fn open_obsidian_todo_window(app: tauri::AppHandle, note_id: String) -> Re
         .min_inner_size(400.0, 420.0)
         .max_inner_size(640.0, 1600.0)
         .decorations(false)
+        .visible(false)
+        .background_color(tauri::window::Color(7, 11, 20, 255))
         .resizable(true);
     if let Some(main_window) = app.get_webview_window("main") {
         let scale_factor = main_window.scale_factor().unwrap_or(1.0);
@@ -5776,6 +5779,15 @@ async fn open_obsidian_todo_window(app: tauri::AppHandle, note_id: String) -> Re
     {
         set_todo_panel_docked(true);
         dock_todo_panel_to_main(&app, true);
+        let fallback_app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1800));
+            if let Some(todo_win) = fallback_app.get_webview_window("todo-panel") {
+                if !todo_win.is_visible().unwrap_or(true) {
+                    let _ = todo_win.show();
+                }
+            }
+        });
     }
     Ok(())
 }
@@ -5936,6 +5948,13 @@ fn rename_group(
 fn update_item(app: tauri::AppHandle, item: OrbitItem) -> Result<OrbitItem, String> {
     let conn = open_db()?;
     let id = item.id.clone();
+    // Saving unrelated edits must preserve the latest image, including one
+    // changed in another window after this editor was opened.
+    let icon = match item.icon.strip_prefix("orbit-icon:") {
+        Some(reference) if reference.split_once(':').is_some_and(|(_, key)| key == id) => None,
+        Some(_) => return Err("图标引用与资源不匹配，请重新选择图标".into()),
+        None => Some(item.icon),
+    };
     let now = now_string();
     let group = normalize_group_value(&item.group, &item.kind);
     let (path_mode, base_path) = normalize_item_path_fields(
@@ -5954,7 +5973,7 @@ fn update_item(app: tauri::AppHandle, item: OrbitItem) -> Result<OrbitItem, Stri
             target = ?6,
             aliases_json = ?7,
             tags_json = ?8,
-            icon = ?9,
+            icon = COALESCE(?9, icon),
             accent = ?10,
             favorite = ?11,
             launch_count = ?12,
@@ -5975,7 +5994,7 @@ fn update_item(app: tauri::AppHandle, item: OrbitItem) -> Result<OrbitItem, Stri
             item.target,
             serde_json::to_string(&item.aliases).unwrap_or_else(|_| "[]".to_string()),
             serde_json::to_string(&item.tags).unwrap_or_else(|_| "[]".to_string()),
-            item.icon,
+            icon,
             item.accent,
             if item.favorite { 1 } else { 0 },
             item.launch_count,
@@ -6053,6 +6072,9 @@ fn launch_item(app: tauri::AppHandle, id: String) -> Result<String, String> {
             params![id, now],
         )
         .map_err(|error| format!("Failed to update launch count: {error}"))?;
+    }
+    if !settings.auto_pinned_mode {
+        displays::notify(&app, "orbit://layer-refresh", "");
     }
     Ok(format!("已启动：{}", item.title))
 }
@@ -6245,6 +6267,35 @@ fn win_shell_execute(
 }
 
 #[tauri::command]
+fn shelf_pick_path(app: tauri::AppHandle, folder: bool) -> Result<Option<String>, String> {
+    if folder {
+        pick_folder_path_dialog(&app)
+    } else {
+        pick_resource_file_dialog(&app)
+    }
+}
+
+#[tauri::command]
+async fn shelf_path_kind(target: String) -> Result<&'static str, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&target);
+        if !path.is_absolute() {
+            return Err("请选择完整文件路径".to_string());
+        }
+        let meta = path.metadata().map_err(|e| format!("路径不可用，{e}"))?;
+        if meta.is_dir() {
+            Ok("folder")
+        } else if meta.is_file() {
+            Ok("file")
+        } else {
+            Err("请选择文件或文件夹".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn launch_target(target: String) -> Result<String, String> {
     if target.starts_with("orbit://") {
         return Ok(format!("Orbit action acknowledged: {target}"));
@@ -6252,6 +6303,10 @@ fn launch_target(target: String) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
+        if windows_apps::is_shell_app_target(&target) {
+            windows_apps::launch_shell_app(&target, None)?;
+            return Ok(format!("已启动：{}", target));
+        }
         win_shell_execute(&target, None, None)?;
         Ok(format!("已启动：{}", target))
     }
@@ -6272,6 +6327,10 @@ fn launch_target_with_args(
 ) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
+        if windows_apps::is_shell_app_target(&target) {
+            windows_apps::launch_shell_app(&target, arguments.as_deref())?;
+            return Ok(format!("已启动：{}", target));
+        }
         win_shell_execute(&target, arguments.as_deref(), working_directory.as_deref())?;
         Ok(format!("已启动：{}", target))
     }
@@ -6288,6 +6347,9 @@ fn launch_target_with_args(
 fn launch_executable_with_args(target: &str, args_str: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        if windows_apps::is_shell_app_target(target) {
+            return windows_apps::launch_shell_app(target, Some(args_str));
+        }
         win_shell_execute(target, Some(args_str), None)
     }
 
@@ -6333,6 +6395,10 @@ fn reveal_target(target: String) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
+        if windows_apps::is_shell_app_target(&target) {
+            win_shell_execute("shell:AppsFolder", None, None)?;
+            return Ok("已打开 Windows 应用目录（shell:AppsFolder）".to_string());
+        }
         let cleaned = target_path_without_arguments(&target);
         let mut candidates = Vec::new();
         if cleaned.to_lowercase().ends_with(".lnk") {
@@ -6367,17 +6433,25 @@ fn get_item_path_status(id: String) -> Result<ResourcePathStatusReport, String> 
 }
 
 fn shortcut_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(profile) = std::env::var_os("USERPROFILE") {
-        roots.push(PathBuf::from(profile).join("Desktop"));
+    #[cfg(windows)]
+    {
+        windows_apps::known_shortcut_roots()
     }
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        roots.push(PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs"));
+    #[cfg(not(windows))]
+    {
+        let mut roots = Vec::new();
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            roots.push(PathBuf::from(profile).join("Desktop"));
+        }
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            roots.push(PathBuf::from(appdata).join("Microsoft\\Windows\\Start Menu\\Programs"));
+        }
+        if let Some(program_data) = std::env::var_os("PROGRAMDATA") {
+            roots
+                .push(PathBuf::from(program_data).join("Microsoft\\Windows\\Start Menu\\Programs"));
+        }
+        roots
     }
-    if let Some(program_data) = std::env::var_os("PROGRAMDATA") {
-        roots.push(PathBuf::from(program_data).join("Microsoft\\Windows\\Start Menu\\Programs"));
-    }
-    roots
 }
 
 fn collect_shortcut_paths(path: &Path, out: &mut Vec<PathBuf>) {
@@ -6455,7 +6529,6 @@ fn parse_shortcut_cache_entry(path: &Path, modified_at: i64, file_size: i64) -> 
         arguments,
         working_directory,
         icon_location,
-        icon_data: String::new(),
     }
 }
 
@@ -6493,7 +6566,7 @@ fn load_shortcut_scan_cache(
 ) -> Result<HashMap<String, ShortcutCacheEntry>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT shortcut_path, modified_at, file_size, title, target_path, arguments, working_directory, icon_location, icon_data FROM shortcut_scan_cache",
+            "SELECT shortcut_path, modified_at, file_size, title, target_path, arguments, working_directory, icon_location FROM shortcut_scan_cache",
         )
         .map_err(|error| format!("Failed to prepare shortcut cache query: {error}"))?;
     let rows = stmt
@@ -6507,7 +6580,6 @@ fn load_shortcut_scan_cache(
                 arguments: row.get(5)?,
                 working_directory: row.get(6)?,
                 icon_location: row.get(7)?,
-                icon_data: row.get(8)?,
             })
         })
         .map_err(|error| format!("Failed to read shortcut cache: {error}"))?;
@@ -6534,9 +6606,15 @@ fn scan_shortcuts_native_cached_with_conn(
         .map_err(|error| format!("Failed to start shortcut cache update: {error}"))?;
     let updated_at = now_string();
     let mut found = Vec::with_capacity(paths.len());
+    let mut seen_targets = HashSet::<String>::new();
+    let mut seen_titles = HashSet::<String>::new();
+    let mut seen_exes = HashSet::<String>::new();
 
     for path in paths {
         let shortcut_path = path.to_string_lossy().to_string();
+        if !seen_targets.insert(shortcut_path.to_lowercase()) {
+            continue;
+        }
         let (modified_at, file_size) = shortcut_signature(&path);
         let entry = cache
             .get(&shortcut_path)
@@ -6580,7 +6658,86 @@ fn scan_shortcuts_native_cached_with_conn(
             )
             .map_err(|error| format!("Failed to update shortcut cache: {error}"))?;
         }
+        let title_key = entry.title.trim().to_lowercase();
+        if !title_key.is_empty() {
+            seen_titles.insert(title_key);
+        }
+        let resolved_exe = target_path_without_arguments(&entry.target_path)
+            .replace('/', "\\")
+            .trim()
+            .to_lowercase();
+        if resolved_exe.ends_with(".exe") {
+            seen_exes.insert(resolved_exe);
+        }
         found.push(shortcut_cache_entry_to_input(&entry));
+    }
+
+    #[cfg(windows)]
+    {
+        let mut discovered = windows_apps::enumerate_shell_apps();
+        discovered.extend(windows_apps::enumerate_registry_app_paths());
+
+        for app in discovered {
+            let target_key = app.target.trim().to_lowercase();
+            let title_key = app.title.trim().to_lowercase();
+            let exe_key = app
+                .resolved_exe
+                .as_deref()
+                .map(|exe| exe.replace('/', "\\").trim().to_lowercase());
+
+            if target_key.is_empty() || seen_targets.contains(&target_key) {
+                continue;
+            }
+            if !title_key.is_empty() && seen_titles.contains(&title_key) {
+                continue;
+            }
+            if let Some(ref exe) = exe_key {
+                if seen_exes.contains(exe) {
+                    continue;
+                }
+            }
+
+            seen_targets.insert(target_key);
+            if !title_key.is_empty() {
+                seen_titles.insert(title_key);
+            }
+            if let Some(exe) = exe_key {
+                seen_exes.insert(exe);
+            }
+
+            let target_path_col = app.resolved_exe.clone().unwrap_or_default();
+            tx.execute(
+                r#"
+                INSERT INTO shortcut_scan_cache (
+                    shortcut_path, modified_at, file_size, title, target_path, arguments,
+                    working_directory, icon_location, icon_data, updated_at
+                ) VALUES (?1, 0, 0, ?2, ?3, '', '', '', '', ?4)
+                ON CONFLICT(shortcut_path) DO UPDATE SET
+                    title = excluded.title,
+                    target_path = excluded.target_path,
+                    updated_at = excluded.updated_at
+                "#,
+                params![app.target, app.title, target_path_col, &updated_at],
+            )
+            .map_err(|error| format!("Failed to update Windows app cache: {error}"))?;
+
+            found.push(OrbitItemInput {
+                title: app.title,
+                subtitle: app.subtitle,
+                kind: "app".to_string(),
+                group: "apps".to_string(),
+                target: app.target,
+                arguments: String::new(),
+                aliases: unique_strings(app.aliases),
+                tags: app.tags,
+                sub_tag: String::new(),
+                icon: "AppWindow".to_string(),
+                accent: "#5cc8ff".to_string(),
+                favorite: false,
+                path_mode: ResourcePathMode::Absolute,
+                base_path: None,
+            });
+        }
     }
 
     tx.commit()
@@ -6671,6 +6828,37 @@ mod shortcut_scan_tests {
             first_elapsed.as_millis(),
             second_elapsed.as_millis(),
             icons.len()
+        );
+
+        let shell_app_items = first
+            .iter()
+            .filter(|item| is_shell_app_target(&item.target))
+            .collect::<Vec<_>>();
+        assert!(
+            !shell_app_items.is_empty(),
+            "native scan should discover Windows shell:AppsFolder applications"
+        );
+        let shell_icon_requests = shell_app_items
+            .iter()
+            .take(8)
+            .enumerate()
+            .map(|(index, item)| IconHydrationInput {
+                key: format!("shell-icon-test-{index}"),
+                shortcut: item.target.clone(),
+                source: String::new(),
+            })
+            .collect::<Vec<_>>();
+        let shell_icons = extract_shortcut_icons_batch(&shell_icon_requests)
+            .expect("shell:AppsFolder icon extraction should succeed");
+        assert!(
+            !shell_icons.is_empty(),
+            "at least one shell:AppsFolder app icon should be extracted as PNG"
+        );
+        assert!(
+            shell_icons
+                .values()
+                .all(|icon| icon.starts_with("data:image/png;base64,")),
+            "extracted shell app icons must be valid base64 PNG data URLs"
         );
     }
 }
@@ -6855,157 +7043,149 @@ async fn preview_scan_browser_bookmarks() -> Result<Vec<OrbitItemInput>, String>
 fn extract_shortcut_icons_batch(
     requests: &[IconHydrationInput],
 ) -> Result<HashMap<String, String>, String> {
-    if requests.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let json = serde_json::to_vec(requests)
-        .map_err(|error| format!("Failed to serialize icon requests: {error}"))?;
-    let encoded = general_purpose::STANDARD.encode(json);
-    let script = r#"
-$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Drawing
-$json = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:ORBIT_ICON_INPUT))
-$requests = ConvertFrom-Json -InputObject $json
-$output = foreach ($request in $requests) {
-  try {
-    $source = [string]$request.Source
-    $shortcut = [string]$request.Shortcut
-    if (-not $source -or -not (Test-Path -LiteralPath $source)) {
-      $source = $shortcut
-      if ($shortcut.EndsWith('.lnk', [System.StringComparison]::OrdinalIgnoreCase)) {
-        $shell = New-Object -ComObject WScript.Shell
-        $link = $shell.CreateShortcut($shortcut)
-        if ($link -and $link.TargetPath -and (Test-Path -LiteralPath $link.TargetPath)) {
-          $source = [string]$link.TargetPath
-        }
-      }
-    }
-    if (-not $source -or -not (Test-Path -LiteralPath $source)) { continue }
-    $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($source)
-    if (-not $icon) { continue }
-    $bitmap = $icon.ToBitmap()
-    $stream = New-Object System.IO.MemoryStream
-    $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-    $bytes = $stream.ToArray()
-    $stream.Dispose()
-    $bitmap.Dispose()
-    $icon.Dispose()
-    [pscustomobject]@{
-      Key = [string]$request.Key
-      Icon = 'data:image/png;base64,' + [Convert]::ToBase64String($bytes)
-    }
-  } catch {}
-}
-[Console]::Out.Write((ConvertTo-Json -InputObject @($output) -Compress -Depth 3))
-"#;
-    let mut cmd = ProcessCommand::new("powershell.exe");
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(0x08000000);
-    let output = cmd
-        .env("ORBIT_ICON_INPUT", encoded)
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .output()
-        .map_err(|error| format!("Failed to run icon worker: {error}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-    let stdout_text = String::from_utf8_lossy(&output.stdout);
-    let stdout = stdout_text.trim_start_matches('\u{feff}').trim();
-    if stdout.is_empty() || stdout == "null" {
-        return Ok(HashMap::new());
-    }
-    let value: serde_json::Value = serde_json::from_str(stdout)
-        .map_err(|error| format!("Failed to parse icon worker output: {error}"))?;
-    let values = match value {
-        serde_json::Value::Array(values) => values,
-        value => vec![value],
-    };
     let mut icons = HashMap::new();
-    for value in values {
-        let item: IconHydrationOutput = serde_json::from_value(value)
-            .map_err(|error| format!("Failed to map icon worker output: {error}"))?;
-        if item.icon.starts_with("data:image/") {
-            icons.insert(item.key, item.icon);
+    let mut cached: HashMap<String, Option<String>> = HashMap::new();
+    for request in requests {
+        let icon = if is_shell_app_target(&request.shortcut) {
+            cached
+                .entry(request.shortcut.clone())
+                .or_insert_with(|| {
+                    #[cfg(windows)]
+                    {
+                        shell_icon::load_shell_item(&request.shortcut)
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        None
+                    }
+                })
+                .clone()
+        } else {
+            let source = Path::new(&request.source);
+            let shortcut = Path::new(&request.shortcut);
+            let path =
+                if source.is_absolute() && !portable::is_network_path(source) && source.is_file() {
+                    source
+                } else {
+                    shortcut
+                };
+            let key = path.to_string_lossy().to_string();
+            cached
+                .entry(key)
+                .or_insert_with(|| {
+                    associated_icon_base64(path).or_else(|| {
+                        #[cfg(windows)]
+                        {
+                            shell_icon::load_shell_item(&path.to_string_lossy())
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            None
+                        }
+                    })
+                })
+                .clone()
+        };
+        if let Some(data) = icon {
+            icons.insert(request.key.clone(), data);
         }
     }
     Ok(icons)
 }
 
-fn hydrate_shortcut_icons_blocking(item_ids: Vec<String>) -> Result<usize, String> {
-    if item_ids.is_empty() {
-        return Ok(0);
-    }
-    let wanted = item_ids.into_iter().collect::<HashSet<_>>();
-    let mut conn = open_db()?;
-    let cache = load_shortcut_scan_cache(&conn)?;
-    let items = all_items(&conn)?;
+#[derive(Clone, Serialize)]
+struct ShortcutIconUpdate {
+    id: String,
+    target: String,
+    icon: String,
+}
+
+fn hydrate_shortcut_icons_batch(
+    conn: &mut Connection,
+    wanted: &[String],
+) -> Result<Vec<ShortcutIconUpdate>, String> {
     let mut ready = Vec::<(String, String, String)>::new();
     let mut requests = Vec::<IconHydrationInput>::new();
 
-    for item in items {
-        if !wanted.contains(&item.id)
-            || !item.target.to_lowercase().ends_with(".lnk")
-            || item.icon.starts_with("data:image/")
-        {
+    // Both lookups use primary keys. Do not materialize the catalog and its
+    // base64 icons for a request covering a handful of visible shortcuts.
+    let mut stmt = conn
+        .prepare(
+            "SELECT i.target, c.target_path, c.icon_data
+         FROM items i LEFT JOIN shortcut_scan_cache c ON c.shortcut_path=i.target
+         WHERE i.id=?1
+           AND (
+             lower(substr(i.target,-4)) IN ('.lnk', '.exe')
+             OR lower(substr(i.target,1,17)) = 'shell:appsfolder\\'
+           )
+           AND i.icon NOT LIKE 'data:image/%'",
+        )
+        .map_err(|e| e.to_string())?;
+    for id in wanted {
+        let row = stmt
+            .query_row([id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((shortcut, source, icon)) = row else {
             continue;
-        }
-        if let Some(cached) = cache.get(&item.target) {
-            if cached.icon_data.starts_with("data:image/") {
-                ready.push((item.id, item.target, cached.icon_data.clone()));
-                continue;
-            }
-            requests.push(IconHydrationInput {
-                key: item.id,
-                shortcut: item.target,
-                source: cached.target_path.clone(),
-            });
+        };
+        if let Some(icon) = icon.filter(|s| s.starts_with("data:image/")) {
+            ready.push((id.clone(), shortcut, icon));
         } else {
-            let source = resolve_lnk_target(&item.target).unwrap_or_default();
+            let source = source.unwrap_or_default();
             requests.push(IconHydrationInput {
-                key: item.id,
-                shortcut: item.target,
+                key: id.clone(),
+                shortcut,
                 source,
             });
         }
     }
+    drop(stmt);
 
     let request_targets = requests
         .iter()
         .map(|request| (request.key.clone(), request.shortcut.clone()))
         .collect::<HashMap<_, _>>();
-    for chunk in requests.chunks(64) {
-        for (item_id, icon) in extract_shortcut_icons_batch(chunk)? {
-            if let Some(shortcut_path) = request_targets.get(&item_id) {
-                ready.push((item_id, shortcut_path.clone(), icon));
-            }
+    for (item_id, icon) in extract_shortcut_icons_batch(&requests)? {
+        if let Some(shortcut_path) = request_targets.get(&item_id) {
+            ready.push((item_id, shortcut_path.clone(), icon));
         }
+    }
+    if ready.is_empty() {
+        return Ok(Vec::new());
     }
 
     let tx = conn
         .transaction()
         .map_err(|error| format!("Failed to start icon cache update: {error}"))?;
     let updated_at = now_string();
-    let mut updated = 0;
+    let mut updated = Vec::with_capacity(ready.len());
     for (item_id, shortcut_path, icon) in ready {
-        tx.execute(
-            "UPDATE items SET icon = ?2, updated_at = ?3 WHERE id = ?1",
-            params![item_id, icon, &updated_at],
+        let changed = tx.execute(
+            "UPDATE items SET icon = ?2, updated_at = ?3 WHERE id = ?1 AND target = ?4 AND icon NOT LIKE 'data:image/%'",
+            params![item_id, icon, &updated_at, shortcut_path],
         )
         .map_err(|error| format!("Failed to update resource icon: {error}"))?;
+        if changed == 0 {
+            continue;
+        }
         tx.execute(
             "UPDATE shortcut_scan_cache SET icon_data = ?2, updated_at = ?3 WHERE shortcut_path = ?1",
             params![shortcut_path, icon, &updated_at],
         )
         .map_err(|error| format!("Failed to update shortcut icon cache: {error}"))?;
-        updated += 1;
+        let reference = format!("orbit-icon:{updated_at}:{item_id}");
+        updated.push(ShortcutIconUpdate {
+            id: item_id,
+            target: shortcut_path,
+            icon: reference,
+        });
     }
     tx.commit()
         .map_err(|error| format!("Failed to commit icon cache update: {error}"))?;
@@ -7013,10 +7193,31 @@ fn hydrate_shortcut_icons_blocking(item_ids: Vec<String>) -> Result<usize, Strin
 }
 
 #[tauri::command]
-async fn hydrate_shortcut_icons(item_ids: Vec<String>) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || hydrate_shortcut_icons_blocking(item_ids))
-        .await
-        .map_err(|error| format!("Icon hydration worker failed: {error}"))?
+async fn hydrate_shortcut_icons(
+    app: tauri::AppHandle,
+    item_ids: Vec<String>,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open_db()?;
+        let mut total = 0;
+        for batch in item_ids.chunks(64) {
+            let updates = hydrate_shortcut_icons_batch(&mut conn, batch)?;
+            if updates.is_empty() {
+                continue;
+            }
+            total += updates.len();
+            if app
+                .emit_to("main", "orbit://shortcut-icons", updates)
+                .is_err()
+            {
+                let _ = app.emit_to("main", "orbit://refresh-resources", ());
+            }
+            displays::notify(&app, "orbit://layer-refresh", "");
+        }
+        Ok(total)
+    })
+    .await
+    .map_err(|error| format!("Icon hydration worker failed: {error}"))?
 }
 
 fn import_scanned_items_with_conn(
@@ -7055,7 +7256,9 @@ fn import_scanned_items_with_conn(
         updated,
         skipped,
         trips_imported: 0,
+        tasks_imported: 0,
         item_ids,
+        workspaces: None,
     })
 }
 
@@ -7127,10 +7330,20 @@ mod import_batch_tests {
 }
 
 #[tauri::command]
-async fn import_scanned_items(items: Vec<OrbitItemInput>) -> Result<ImportResult, String> {
-    tauri::async_runtime::spawn_blocking(move || import_scanned_items_blocking(items))
+async fn import_scanned_items(
+    window: tauri::WebviewWindow,
+    items: Vec<OrbitItemInput>,
+) -> Result<ImportResult, String> {
+    let result = tauri::async_runtime::spawn_blocking(move || import_scanned_items_blocking(items))
         .await
-        .map_err(|error| format!("Scanned item import worker failed: {error}"))?
+        .map_err(|error| format!("Scanned item import worker failed: {error}"))??;
+    if result.imported > 0 {
+        if window.label() != "main" {
+            let _ = window.emit_to("main", "orbit://refresh-resources", ());
+        }
+        displays::notify(window.app_handle(), "orbit://layer-refresh", "");
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -7158,6 +7371,29 @@ fn set_plugin_enabled(
     plugin_state_update_after_setting_change(&app, &conn)
 }
 
+fn resolve_active_theme_manifest(theme_id: &str) -> ThemeManifest {
+    if let Ok(themes) = all_themes() {
+        if let Some(found) = themes.into_iter().find(|t| t.id == theme_id) {
+            return found;
+        }
+    }
+    ThemeManifest {
+        id: theme_id.to_string(),
+        name: theme_id.to_string(),
+        author: "OrbitStart".to_string(),
+        description: String::new(),
+        builtin: true,
+        tokens: HashMap::new(),
+    }
+}
+
+#[tauri::command]
+fn get_active_theme() -> Result<ThemeManifest, String> {
+    let conn = open_db()?;
+    let theme_id = setting(&conn, "active_theme_id", "orbit-system")?;
+    Ok(resolve_active_theme_manifest(&theme_id))
+}
+
 #[tauri::command]
 fn set_active_theme(app: tauri::AppHandle, theme_id: String) -> Result<AppSettings, String> {
     let conn = open_db()?;
@@ -7168,6 +7404,8 @@ fn set_active_theme(app: tauri::AppHandle, theme_id: String) -> Result<AppSettin
         "info",
         &format!("Theme changed to {theme_id}"),
     )?;
+    let manifest = resolve_active_theme_manifest(&theme_id);
+    let _ = app.emit("orbit://theme-changed", manifest);
     settings_after_setting_update(&app, &conn)
 }
 
@@ -7203,6 +7441,13 @@ fn set_close_behavior(app: tauri::AppHandle, behavior: String) -> Result<AppSett
 fn set_safe_mode(app: tauri::AppHandle, enabled: bool) -> Result<PluginStateUpdate, String> {
     let conn = open_db()?;
     set_setting_value(&conn, "safe_mode", if enabled { "true" } else { "false" })?;
+    if enabled {
+        // Block new integrations even if closing an existing window fails.
+        cache_settings_from_connection(&app, &conn)?;
+        taskbar::release(&app);
+        spectrum::revoke(&app);
+        displays::stop(&app)?;
+    }
     log_plugin_event(
         &conn,
         "core-plugin-dev",
@@ -7254,24 +7499,38 @@ fn set_hotkey_behavior(app: tauri::AppHandle, behavior: String) -> Result<AppSet
 }
 
 #[tauri::command]
-fn export_catalog_json() -> Result<ExportResult, String> {
+fn export_catalog_json(workspace_data: Option<serde_json::Value>) -> Result<ExportResult, String> {
     let conn = open_db()?;
     let export = CatalogExport {
-        version: 4,
+        version: 6,
+        workspace_data,
         exported_at: now_string(),
         items: all_items(&conn)?,
         groups: all_groups(&conn)?,
         trips: all_trips(&conn)?,
+        local_tasks: local_tasks::list(&conn)?,
         plugins: all_plugins(&conn)?,
-        active_theme_id: Some(setting(&conn, "active_theme_id", "local-galaxy")?),
+        active_theme_id: Some(setting(&conn, "active_theme_id", "orbit-system")?),
     };
     let json = serde_json::to_string_pretty(&export)
         .map_err(|error| format!("Failed to serialize export: {error}"))?;
     let backup_dir = app_data_dir()?.join("backups");
     fs::create_dir_all(&backup_dir)
         .map_err(|error| format!("Failed to create backup directory: {error}"))?;
-    let path = backup_dir.join(format!("orbitstart-export-{}.json", export.exported_at));
-    fs::write(&path, &json).map_err(|error| format!("Failed to write export: {error}"))?;
+    let path = backup_dir.join(format!(
+        "orbitstart-export-{}.json",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .map_err(|error| format!("Failed to create backup: {error}"))?;
+    std::io::Write::write_all(&mut file, json.as_bytes())
+        .map_err(|error| format!("Failed to write export: {error}"))?;
     Ok(ExportResult {
         path: path.to_string_lossy().to_string(),
         json,
@@ -7420,8 +7679,10 @@ fn import_catalog_export_with_conn(
         items,
         groups,
         trips,
+        local_tasks,
         plugins,
         active_theme_id,
+        workspace_data,
         ..
     } = export;
     let tx = conn
@@ -7568,6 +7829,10 @@ fn import_catalog_export_with_conn(
         trips_imported += 1;
     }
 
+    let tasks_imported = local_tasks::restore(&tx, local_tasks)?;
+    let workspaces = workspace_data
+        .map(|data| workspace_store::restore(&tx, data, &imported_id_map))
+        .transpose()?;
     for plugin in plugins {
         tx.execute(
             "UPDATE plugin_states SET enabled = ?2, updated_at = ?3 WHERE id = ?1",
@@ -7588,7 +7853,9 @@ fn import_catalog_export_with_conn(
         updated,
         skipped,
         trips_imported,
+        tasks_imported,
         item_ids,
+        workspaces,
     })
 }
 
@@ -7607,6 +7874,17 @@ async fn import_catalog_json(app: tauri::AppHandle, json: String) -> Result<Impo
     cache_settings_from_connection(&app, &conn)?;
     let _ = app.emit("orbit://refresh-resources", ());
     let _ = app.emit("orbit://trips-changed", ());
+    if result.tasks_imported > 0 {
+        let _ = app.emit_to("main", "orbit://tasks-changed", ());
+        displays::notify(&app, "orbit://tasks-changed", "");
+    }
+    if result
+        .workspaces
+        .as_ref()
+        .is_some_and(|r| r.workspaces_imported > 0)
+    {
+        workspace_store::notify(&app, true);
+    }
     Ok(result)
 }
 
@@ -7640,12 +7918,37 @@ mod catalog_import_tests {
     fn empty_catalog(items: Vec<OrbitItem>) -> CatalogExport {
         CatalogExport {
             version: 3,
+            workspace_data: None,
             exported_at: "test".to_string(),
             items,
             groups: Vec::new(),
             trips: Vec::new(),
+            local_tasks: Vec::new(),
             plugins: Vec::new(),
             active_theme_id: None,
+        }
+    }
+
+    #[test]
+    fn restores_tasks_once_and_rolls_back_a_malformed_backup() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        init_db(&mut conn).unwrap();
+        let old = r#"{"version":4,"exportedAt":"old","items":[]}"#;
+        assert!(parse_catalog_export(old).unwrap().local_tasks.is_empty());
+        let backup = r#"{"version":5,"exportedAt":"new","items":[],"localTasks":[
+            {"id":"a","title":"Test","workspaceId":"ws","dueDate":"2026-12-31",
+             "createdAt":42,"completed":false,"revision":1}]}"#;
+        let mut export = parse_catalog_export(backup).unwrap();
+        let mut invalid =
+            parse_catalog_export(&backup.replace("2026-12-31", "2026-12-32")).unwrap();
+        export.local_tasks.append(&mut invalid.local_tasks);
+        assert!(import_catalog_export_with_conn(&mut conn, export).is_err());
+        assert!(local_tasks::list(&conn).unwrap().is_empty());
+        for count in [1, 0] {
+            let export = parse_catalog_export(backup).unwrap();
+            let result = import_catalog_export_with_conn(&mut conn, export.clone()).unwrap();
+            assert_eq!(result.tasks_imported, count);
+            assert_eq!(local_tasks::list(&conn).unwrap(), export.local_tasks);
         }
     }
 
@@ -7686,6 +7989,7 @@ mod catalog_import_tests {
         let trip_id = "imported-trip";
         let export = CatalogExport {
             version: 3,
+            workspace_data: None,
             exported_at: "test".to_string(),
             items: vec![imported_item(imported_id, target)],
             groups: vec![OrbitGroup {
@@ -7708,6 +8012,7 @@ mod catalog_import_tests {
                 updated_at: 2,
                 last_viewed_at: Some(3),
             }],
+            local_tasks: Vec::new(),
             plugins: vec![website_plugin],
             active_theme_id: Some("paper".to_string()),
         };
@@ -8469,6 +8774,9 @@ fn create_plugin_template(name: String) -> Result<String, String> {
 
 #[tauri::command]
 fn reset_software(app: tauri::AppHandle) -> Result<(), String> {
+    taskbar::release(&app);
+    spectrum::revoke(&app);
+    displays::stop(&app)?;
     // Clear auxiliary directories before deleting the database. If either
     // cleanup fails, the existing database remains usable instead of leaving
     // the running app with its schema removed.
@@ -8489,6 +8797,7 @@ fn reset_software(app: tauri::AppHandle) -> Result<(), String> {
             .map_err(|error| format!("Failed to recreate themes directory: {error}"))?;
     }
 
+    let _clock = focus::begin_reset(&app)?;
     let db = db_path()?;
     if db.exists() {
         fs::remove_file(&db).map_err(|error| format!("Failed to delete database: {error}"))?;
@@ -8496,6 +8805,7 @@ fn reset_software(app: tauri::AppHandle) -> Result<(), String> {
 
     let settings = initialize_database()?;
     replace_cached_settings(&app, settings)?;
+    focus::wake(&app);
     Ok(())
 }
 
@@ -8528,10 +8838,25 @@ async fn open_aux_window(app: tauri::AppHandle, panel: String) -> Result<(), Str
         .inner_size(width, height)
         .min_inner_size(680.0, 520.0)
         .decorations(false)
+        .visible(false)
+        .background_color(tauri::window::Color(7, 11, 20, 255))
         .resizable(true)
         .center()
         .build()
         .map_err(|error| format!("Failed to open {label} window: {error}"))?;
+    #[cfg(desktop)]
+    {
+        let fallback_app = app.clone();
+        let fallback_label = label.to_string();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1800));
+            if let Some(aux_win) = fallback_app.get_webview_window(&fallback_label) {
+                if !aux_win.is_visible().unwrap_or(true) {
+                    let _ = aux_win.show();
+                }
+            }
+        });
+    }
     Ok(())
 }
 
@@ -8546,7 +8871,7 @@ fn get_autostart_enabled() -> Result<bool, String> {
                 "query",
                 r#"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#,
                 "/v",
-                "OrbitStart",
+                portable::PRODUCT_DIR,
             ])
             .output()
             .map_err(|e| e.to_string())?;
@@ -8574,7 +8899,7 @@ fn set_autostart_enabled(enabled: bool) -> Result<(), String> {
                     "add",
                     r#"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#,
                     "/v",
-                    "OrbitStart",
+                    portable::PRODUCT_DIR,
                     "/t",
                     "REG_SZ",
                     "/d",
@@ -8594,7 +8919,7 @@ fn set_autostart_enabled(enabled: bool) -> Result<(), String> {
                     "delete",
                     r#"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#,
                     "/v",
-                    "OrbitStart",
+                    portable::PRODUCT_DIR,
                     "/f",
                 ])
                 .status();
@@ -8662,10 +8987,10 @@ fn bubble_fullscreen_state() -> &'static Mutex<BubbleFullscreenState> {
 }
 
 #[cfg(all(desktop, target_os = "windows"))]
-fn is_foreground_fullscreen_window() -> bool {
+fn foreground_fullscreen_origin() -> Option<(i32, i32)> {
     let foreground = unsafe { win32::GetForegroundWindow() };
     if foreground.is_null() {
-        return false;
+        return None;
     }
 
     let mut process_id = 0;
@@ -8673,31 +8998,43 @@ fn is_foreground_fullscreen_window() -> bool {
         GetWindowThreadProcessId(foreground, &mut process_id);
     }
     if process_id == 0 || unsafe { GetCurrentProcessId() } == process_id {
-        return false;
+        return None;
     }
 
+    // The desktop and Windows taskbar are shell surfaces, not fullscreen applications.
+    let mut class = [0u16; 128];
+    let length = unsafe { GetClassNameW(foreground, class.as_mut_ptr(), class.len() as i32) };
+    if length > 0
+        && matches!(
+            String::from_utf16_lossy(&class[..length as usize]).as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        )
+    {
+        return None;
+    }
     let mut window_rect = win32::RECT::default();
     if unsafe { win32::GetWindowRect(foreground, &mut window_rect) == 0 } {
-        return false;
+        return None;
     }
     let monitor = unsafe { win32::MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST) };
     if monitor.is_null() {
-        return false;
+        return None;
     }
     let mut monitor_info = win32::MONITORINFO {
         cb_size: std::mem::size_of::<win32::MONITORINFO>() as u32,
         ..Default::default()
     };
     if unsafe { win32::GetMonitorInfoW(monitor, &mut monitor_info) == 0 } {
-        return false;
+        return None;
     }
 
     const TOLERANCE: i32 = 2;
     let monitor_rect = monitor_info.rc_monitor;
-    window_rect.left <= monitor_rect.left + TOLERANCE
+    (window_rect.left <= monitor_rect.left + TOLERANCE
         && window_rect.top <= monitor_rect.top + TOLERANCE
         && window_rect.right >= monitor_rect.right - TOLERANCE
-        && window_rect.bottom >= monitor_rect.bottom - TOLERANCE
+        && window_rect.bottom >= monitor_rect.bottom - TOLERANCE)
+        .then_some((monitor_rect.left, monitor_rect.top))
 }
 
 #[cfg(all(desktop, target_os = "windows"))]
@@ -8770,7 +9107,8 @@ fn bubble_fullscreen_worker() {
             continue;
         };
 
-        let should_hide = bubble_should_avoid_fullscreen(&app) && is_foreground_fullscreen_window();
+        let should_hide =
+            bubble_should_avoid_fullscreen(&app) && foreground_fullscreen_origin().is_some();
         if should_hide {
             let hide_windows = bubble_fullscreen_state()
                 .lock()
@@ -8836,17 +9174,8 @@ fn refresh_bubble_shapes(_app: &tauri::AppHandle) {
 }
 
 #[cfg(desktop)]
-fn schedule_bubble_shape_refresh(app: &tauri::AppHandle) {
-    for delay_ms in [120_u64, 360, 900] {
-        let app_for_thread = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-            let app_for_main = app_for_thread.clone();
-            let _ = app_for_thread.run_on_main_thread(move || {
-                refresh_bubble_shapes(&app_for_main);
-            });
-        });
-    }
+fn schedule_bubble_shape_refresh(_app: &tauri::AppHandle) {
+    // Frontend CSS alpha owns the visual shape; no delayed Win32 region pass is needed.
 }
 
 #[cfg(desktop)]
@@ -8863,7 +9192,7 @@ const BUBBLE_MENU_CONTENT_HEIGHT: f64 = 72.0;
 const BUBBLE_MENU_BLEED: f64 = 16.0;
 const BUBBLE_MENU_OUTER_WIDTH: f64 = BUBBLE_MENU_CONTENT_WIDTH + BUBBLE_MENU_BLEED * 2.0;
 const BUBBLE_MENU_OUTER_HEIGHT: f64 = BUBBLE_MENU_CONTENT_HEIGHT + BUBBLE_MENU_BLEED * 2.0;
-const BUBBLE_MENU_HIDE_FALLBACK_MS: u64 = 100;
+const BUBBLE_MENU_HIDE_FALLBACK_MS: u64 = 220;
 const BUBBLE_WINDOW_VISIBILITY_EVENT: &str = "orbit://bubble-window-visibility";
 const BUBBLE_MENU_HIDE_REQUEST_EVENT: &str = "orbit://bubble-menu-hide-requested";
 
@@ -9134,8 +9463,8 @@ fn show_bubble_window(app: &tauri::AppHandle) -> Result<(), String> {
         .unminimize()
         .map_err(|error| format!("Failed to restore floating bubble: {error}"))?;
     emit_current_bubble_window_visibility(app, &bubble, "shown");
-    refresh_bubble_shapes(app);
-    schedule_bubble_shape_refresh(app);
+    // Pre-warm the menu webview in hidden state so the first hover opens instantaneously.
+    let _ = create_bubble_menu_window(app);
     activate_bubble_fullscreen_watcher(app);
     Ok(())
 }
@@ -9162,11 +9491,11 @@ fn hide_bubble_window(app: &tauri::AppHandle) {
     clear_pending_bubble_menu_hide(false);
     if let Some(menu) = app.get_webview_window("floating-bubble-menu") {
         emit_bubble_window_visibility(app, menu.label(), false, false, "floating-mode-exit");
-        let _ = menu.destroy();
+        let _ = menu.hide();
     }
     if let Some(bubble) = app.get_webview_window("floating-bubble") {
         emit_bubble_window_visibility(app, bubble.label(), false, false, "floating-mode-exit");
-        let _ = bubble.destroy();
+        let _ = bubble.hide();
     }
 }
 
@@ -9212,6 +9541,19 @@ fn close_or_hide_main_window(app: tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     }
     hide_main_and_maybe_show_bubble(&app)
+}
+
+static MAIN_WINDOW_INITIAL_REVEALED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn reveal_current_window(window: tauri::Window) -> Result<(), String> {
+    if window.label() == "main" {
+        MAIN_WINDOW_INITIAL_REVEALED.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(())
 }
 
 #[tauri::command]
@@ -9355,8 +9697,9 @@ async fn show_bubble_menu_window(app: tauri::AppHandle) -> Result<(), String> {
             if let Ok(bubble_size) = bubble.outer_size() {
                 if let Ok(Some(monitor)) = bubble.current_monitor() {
                     let scale_factor = monitor.scale_factor();
-                    let monitor_pos = monitor.position();
-                    let monitor_size = monitor.size();
+                    let work_area = monitor.work_area();
+                    let monitor_pos = work_area.position;
+                    let monitor_size = work_area.size;
 
                     // Position by the visible pill rather than its larger
                     // transparent shadow envelope. This keeps the menu close
@@ -9377,6 +9720,10 @@ async fn show_bubble_menu_window(app: tauri::AppHandle) -> Result<(), String> {
                     let bubble_visual_left = bubble_pos.x + bubble_horizontal_inset;
                     let bubble_visual_right = bubble_visual_left + bubble_visual_diameter;
                     let is_left = bubble_center_x < monitor_center_x;
+                    let _ = menu.emit(
+                        "orbit://bubble-menu-align",
+                        if is_left { "left" } else { "right" },
+                    );
 
                     let raw_menu_x = if is_left {
                         bubble_visual_right + physical_gap - physical_menu_bleed
@@ -9390,7 +9737,7 @@ async fn show_bubble_menu_window(app: tauri::AppHandle) -> Result<(), String> {
                         - (10.0 * scale_factor).round() as i32
                         - physical_menu_width as i32
                         + physical_menu_bleed;
-                    let menu_x = raw_menu_x.clamp(min_x, max_x);
+                    let menu_x = raw_menu_x.clamp(min_x, max_x.max(min_x));
 
                     let bubble_center_y = bubble_pos.y + (bubble_size.height as i32) / 2;
                     let menu_y = bubble_center_y - (physical_menu_height as i32) / 2;
@@ -9401,7 +9748,7 @@ async fn show_bubble_menu_window(app: tauri::AppHandle) -> Result<(), String> {
                         - (10.0 * scale_factor).round() as i32
                         - physical_menu_height as i32
                         + physical_menu_bleed;
-                    let menu_y = menu_y.clamp(min_y, max_y);
+                    let menu_y = menu_y.clamp(min_y, max_y.max(min_y));
 
                     menu.set_position(tauri::PhysicalPosition::new(menu_x, menu_y))
                         .map_err(|error| format!("Failed to position bubble menu: {error}"))?;
@@ -9593,6 +9940,7 @@ fn set_bubble_setting(
 
 #[cfg(desktop)]
 fn show_and_focus_main(app: &tauri::AppHandle) {
+    MAIN_WINDOW_INITIAL_REVEALED.store(true, std::sync::atomic::Ordering::SeqCst);
     hide_bubble_window(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -9787,6 +10135,7 @@ fn handle_global_shortcut_press(
             }
         }
     }
+    let _ = file_desktop::lab::try_handle_embedded_shortcut(app, shortcut);
 }
 
 #[cfg(desktop)]
@@ -9918,8 +10267,12 @@ fn setup_global_shortcut(app: &mut tauri::App) -> Result<(), Box<dyn std::error:
 #[cfg(desktop)]
 fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let menu = MenuBuilder::new(app)
-        .text("show", "显示 / 隐藏 OrbitStart")
+        .text("show", format!("显示 / 隐藏 {}", portable::PRODUCT_DIR))
+        .text("tasks", "任务与专注")
         .text("settings", "打开设置")
+        .text("desktop", "Orbit Desktop")
+        .text("desktop-off", "停止 Orbit Desktop / 桌面组件")
+        .text("taskbar-restore", "恢复 OrbitStart 更改的任务栏")
         .text("refresh", "刷新资源索引")
         .text("safe-mode", "切换安全模式")
         .separator()
@@ -9929,7 +10282,7 @@ fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let mut builder = TrayIconBuilder::with_id("orbitstart")
-        .tooltip("OrbitStart")
+        .tooltip(portable::PRODUCT_DIR)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -10023,20 +10376,23 @@ async fn run_script(
 }
 
 #[tauri::command]
-fn check_process_running(process_name: String) -> Result<bool, String> {
-    use std::process::Command as ProcessCommand;
-    let mut cmd = ProcessCommand::new("tasklist.exe");
-    cmd.args(["/nh", "/fi", &format!("imagename eq {}", process_name)]);
-    #[cfg(target_os = "windows")]
+async fn check_process_running(process_name: String) -> Result<bool, String> {
+    #[cfg(not(windows))]
+    return Err("当前系统不支持进程等待".into());
+    #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
+        let name = process_name.trim().to_owned();
+        if name.is_empty() {
+            return Err("请填写进程名称".into());
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            windows_process::find(|exe, _| exe.eq_ignore_ascii_case(&name).then_some(()))
+                .map(|found| found.is_some())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
-    let output = cmd
-        .output()
-        .map_err(|e| format!("Failed to run tasklist: {}", e))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_lowercase();
-    Ok(stdout.contains(&process_name.to_lowercase()))
 }
 
 #[tauri::command]
@@ -10065,6 +10421,16 @@ fn check_port_open(address: String) -> Result<bool, String> {
 
 #[tauri::command]
 fn check_path_exists(path: String) -> bool {
+    if is_shell_app_target(&path) {
+        #[cfg(windows)]
+        {
+            return windows_apps::shell_app_exists(&path);
+        }
+        #[cfg(not(windows))]
+        {
+            return false;
+        }
+    }
     std::path::Path::new(&path).exists()
 }
 
@@ -10480,24 +10846,6 @@ fn workspaces_capture_active_windows() -> Result<Vec<WorkspaceWindowLayout>, Str
             enum_windows_callback,
             &mut list as *mut Vec<WorkspaceWindowLayout> as isize,
         );
-
-        let mut log = String::new();
-        log.push_str(&format!("Captured Windows Count: {}\n", list.len()));
-        for (i, win) in list.iter().enumerate() {
-            log.push_str(&format!(
-                "[{}] Process: '{}', Title: '{:?}', Path: '{:?}', Rect: ({}, {}, {}, {})\n",
-                i,
-                win.process_name,
-                win.window_title,
-                win.executable_path,
-                win.x,
-                win.y,
-                win.width,
-                win.height
-            ));
-        }
-        let temp_path = std::env::temp_dir().join("orbitstart_capture_debug.log");
-        let _ = std::fs::write(temp_path, log);
     }
     Ok(list)
 }
@@ -10563,9 +10911,47 @@ fn workspaces_apply_window_layout(layout: WorkspaceWindowLayout) -> bool {
 
 pub fn run() {
     let builder = tauri::Builder::default()
+        .manage(taskbar::TaskbarState::default())
+        .manage(displays::DisplayState::default())
+        .manage(media::MediaState::default())
+        .manage(spectrum::SpectrumState::default())
         .invoke_handler(tauri::generate_handler![
             log_frontend_error,
             catalog_snapshot,
+            catalog_batch::catalog_removal_impact,
+            catalog_batch::edit_catalog_selection,
+            catalog_icons,
+            catalog_logs,
+            catalog_count,
+            taskbar::taskbar_control,
+            displays::desktop_layer_status,
+            displays::desktop_screen_covered,
+            displays::configure_desktop_bar,
+            displays::desktop_bar_ready,
+            session_power::desktop_session_state,
+            desktop_layer::desktop_system_sample,
+            displays::set_desktop_layer,
+            desktop_layer::desktop_region,
+            desktop_layer::desktop_action,
+            desktop_layer::desktop_data,
+            desktop_layer::save_layout_file,
+            window_dock::list_dock_windows,
+            window_dock::activate_dock_window,
+            media::media_session,
+            media::media_cover,
+            media::media_control,
+            spectrum::spectrum_session,
+            spectrum::spectrum_allowed,
+            spectrum::spectrum_permission,
+            wallpaper_engine::wallpaper_engine_path,
+            wallpaper_engine::wallpaper_engine_control,
+            local_tasks::list_local_tasks,
+            focus::focus_state,
+            focus::change_focus,
+            focus::read_notice,
+            focus::close_notice,
+            local_tasks::save_local_task,
+            local_tasks::delete_local_task,
             window_appearance,
             create_item,
             reorder_items,
@@ -10596,6 +10982,7 @@ pub fn run() {
             remove_obsidian_vault,
             scan_obsidian_vault,
             list_obsidian_tasks,
+            obsidian_page::obsidian_task_page,
             list_obsidian_notes,
             toggle_obsidian_note_favorite,
             list_obsidian_note_tasks,
@@ -10603,7 +10990,7 @@ pub fn run() {
             open_obsidian_note,
             open_obsidian_todo_window,
             set_todo_window_always_on_top,
-            toggle_obsidian_task_completion,
+            obsidian_write::toggle_obsidian_task_completion,
             update_item,
             delete_item,
             launch_item,
@@ -10620,6 +11007,7 @@ pub fn run() {
             import_scanned_items,
             hydrate_shortcut_icons,
             set_plugin_enabled,
+            get_active_theme,
             set_active_theme,
             set_density,
             set_motion_mode,
@@ -10641,6 +11029,7 @@ pub fn run() {
             set_autostart_enabled,
             refresh_bubble_native_window,
             close_or_hide_main_window,
+            reveal_current_window,
             close_current_window,
             minimize_current_window,
             toggle_maximize_current_window,
@@ -10655,25 +11044,105 @@ pub fn run() {
             check_process_running,
             check_port_open,
             check_path_exists,
+            shelf_path_kind,
+            shelf_pick_path,
             check_url_accessible,
             workspaces_pick_file,
+            workspace_store::read_workspace_store,
+            workspace_store::initialize_workspace_store,
+            workspace_store::commit_workspace,
+            workspace_selection::workspace_selection_preview,
+            workspace_selection::append_workspace_selection,
+            workspace_store::record_workspace_launch,
             workspaces_pick_folder,
             workspaces_capture_active_windows,
+            workspace_check::workspace_check_paths,
             workspaces_apply_window_layout,
             get_workspace_hotkeys,
-            update_workspace_hotkey
+            // Orbit Desktop (embedded file desktop engine)
+            file_desktop::lab::d0_get_state,
+            file_desktop::lab::d0_start_orbit_desktop,
+            file_desktop::lab::d0_stop_orbit_desktop,
+            file_desktop::lab::d0_switch_desktop,
+            file_desktop::lab::d0_set_desktop_visible,
+            file_desktop::lab::d0_set_host_mode,
+            file_desktop::lab::d0_toggle_quickpick,
+            file_desktop::lab::d0_save_icon_positions,
+            file_desktop::lab::d0_update_settings,
+            file_desktop::lab::d0_align_icons_to_grid,
+            file_desktop::lab::d0_restore_taskbar,
+            file_desktop::lab::d0_start_native_drag,
+            file_desktop::lab::d0_is_cursor_over_other_window,
+            file_desktop::lab::d0_inspect_z_order,
+            file_desktop::lab::d0_simulate_explorer_restart,
+            file_desktop::lab::d0_open_item,
+            file_desktop::lab::d0_reveal_desktop_folder,
+            file_desktop::lab::d0_reveal_item_in_explorer,
+            file_desktop::lab::d0_copy_desktop_path,
+            file_desktop::lab::d0_reset_test_files,
+            file_desktop::lab::d0_record_manual_check,
+            file_desktop::lab::d0_show_control_window,
+            file_desktop::lab::d0_create_desktop,
+            file_desktop::lab::d0_mount_folder_desktop,
+            file_desktop::lab::d0_pick_folder_dialog,
+            file_desktop::lab::d0_rename_desktop,
+            file_desktop::lab::d0_archive_desktop,
+            file_desktop::lab::d0_restore_desktop,
+            file_desktop::lab::d0_unlink_desktop,
+            file_desktop::lab::d0_relocate_desktop_folder,
+            file_desktop::lab::d0_migrate_desktop_folder,
+            file_desktop::lab::d0_migration_snapshot,
+            file_desktop::lab::d0_migrate_resources,
+            file_desktop::lab::d0_set_desktops_root,
+            file_desktop::lab::d0_rename_item,
+            file_desktop::lab::d0_delete_items,
+            file_desktop::lab::d0_list_recent_downloads,
+            file_desktop::lab::d0_start_file_transfer,
+            file_desktop::lab::d0_cancel_transfer,
+            file_desktop::lab::d0_rescan_desktop,
+            file_desktop::lab::d0_get_wallpaper_image,
+            file_desktop::lab::d0_set_desktop_wallpaper,
+            file_desktop::lab::d0_pick_local_wallpaper_image,
+            file_desktop::lab::d0_refresh_system_wallpaper,
+            file_desktop::lab::d0_we_scan_library,
+            file_desktop::lab::d0_we_apply_wallpaper,
+            file_desktop::lab::d0_we_stop_wallpaper,
+            file_desktop::lab::d0_we_inspect_stack,
+            file_desktop::lab::d0_we_probe_get_wallpaper,
+            file_desktop::lab::d0_we_open_workshop_url,
+            file_desktop::lab::d0_we_start_steam_openid,
+            file_desktop::lab::d0_we_disconnect_steam,
+            file_desktop::lab::d0_dock_save_entries,
+            file_desktop::lab::d0_dock_catalog_list,
+            file_desktop::lab::d0_dock_catalog_icons,
+            file_desktop::lab::d0_dock_launch_item,
+            file_desktop::lab::d0_dock_open_system_folder,
+            file_desktop::lab::d0_dock_add_resources,
+            file_desktop::lab::d0_dock_remove_resource,
+            file_desktop::lab::d0_dock_report_rect,
+            file_desktop::lab::d0_dock_drop_resource_at_cursor,
+            file_desktop::lab::d0_system_monitor_sample
         ])
         .setup(|app| {
             let settings = initialize_database().map_err(std::io::Error::other)?;
             app.manage(AppState {
                 settings: RwLock::new(settings),
             });
+            if let Err(error) = file_desktop::lab::init_embedded_runtime(app.handle()) {
+                eprintln!("Orbit Desktop 初始化失败: {error}");
+            }
             #[cfg(desktop)]
             setup_global_shortcut(app)?;
             #[cfg(desktop)]
             setup_tray(app)?;
+            focus::start(app.handle())?;
+            #[cfg(windows)]
+            if let Err(error) = session_power::install(app.handle()) {
+                eprintln!("无法注册桌面节能通知，{error}");
+            }
             #[cfg(desktop)]
             {
+                #[cfg(not(feature = "preview"))]
                 if let Err(error) = app
                     .handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())
@@ -10691,20 +11160,45 @@ pub fn run() {
                         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
                             show_and_focus_main(app);
                         }));
+                let fallback_handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(2400));
+                    if !MAIN_WINDOW_INITIAL_REVEALED.swap(true, std::sync::atomic::Ordering::SeqCst)
+                    {
+                        if let Some(main_window) = fallback_handle.get_webview_window("main") {
+                            let _ = main_window.show();
+                        }
+                    }
+                });
             }
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                media::detach(window.app_handle(), window.label());
+                spectrum::detach(window.app_handle(), window.label());
+            }
             #[cfg(desktop)]
             handle_main_window_close(window, event);
             #[cfg(desktop)]
             handle_todo_window_dock(window, event);
             #[cfg(desktop)]
             handle_bubble_window_visibility(window, event);
+            file_desktop::lab::handle_window_event(window, event);
         })
         .on_menu_event(|app, event| {
             if event.id() == "quit" {
                 app.exit(0);
+            } else if event.id() == "tasks" {
+                let _ = desktop_layer::navigate(app, "tasks");
+            } else if event.id() == "desktop" {
+                let _ = desktop_layer::navigate(app, "desktop");
+            } else if event.id() == "desktop-off" {
+                let _ = displays::stop(app);
+                file_desktop::lab::stop_orbit_desktop_spawn(app);
+            } else if event.id() == "taskbar-restore" {
+                taskbar::restore_from_tray(app.clone());
+                file_desktop::lab::emergency_restore_taskbar(app);
             } else if event.id() == "show" {
                 toggle_main_window(app);
             } else if event.id() == "settings" {
@@ -10720,11 +11214,35 @@ pub fn run() {
         });
 
     builder
-        .run(tauri::generate_context!())
-        .expect("failed to run OrbitStart");
+        .build(tauri::generate_context!())
+        .expect("failed to build OrbitStart")
+        .run(|app, _event| {
+            #[cfg(windows)]
+            if matches!(_event, tauri::RunEvent::Exit) {
+                file_desktop::lab::shutdown_all(app);
+                appbar::shutdown();
+            }
+        });
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--orbit-taskbar-guard"))
+    {
+        taskbar::guard_main();
+        return;
+    }
+    if std::env::args_os().any(|arg| arg == "--file-desktop") {
+        let d1_autotest = std::env::args_os().any(|arg| arg == "--d1-autotest");
+        file_desktop::lab::run_file_desktop(d1_autotest);
+        return;
+    }
+    if std::env::args_os().any(|arg| arg == "--d0-lab") {
+        let autotest = std::env::args_os().any(|arg| arg == "--d0-autotest");
+        let we_autotest = std::env::args_os().any(|arg| arg == "--d0-we-autotest");
+        file_desktop::lab::run_lab(autotest, we_autotest);
+        return;
+    }
     run();
 }
 

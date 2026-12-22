@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Clipboard, Copy, Edit3, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { motionVariants, useMotionPolicy, useMotionTransition } from "../../motion";
+import { registerModalEscape } from "../../motion/modalStack";
 import type { NodeContextMenu, WorkspaceContextMenu, WorkspaceStep } from "./types";
 
 interface WorkspaceContextMenusProps {
@@ -80,19 +81,24 @@ function ContextMenuSurface({
   x,
   y,
   minWidth,
-  kind
+  kind,
+  onClose
 }: {
   children: ReactNode;
   x: number;
   y: number;
   minWidth: string;
   kind: "workspace" | "node";
+  onClose: () => void;
 }) {
   const transition = useMotionTransition("context");
   const exitTransition = useMotionTransition("contextExit");
   const { transformsEnabled } = useMotionPolicy();
   const isPresent = useIsPresent();
   const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: x, top: y });
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -101,12 +107,36 @@ function ContextMenuSurface({
     else menu.setAttribute("inert", "");
   }, [isPresent]);
 
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) {
+      setPosition({ left: x, top: y });
+      return;
+    }
+    const rect = menu.getBoundingClientRect();
+    const margin = 10;
+    const clampedLeft = Math.min(Math.max(margin, x), Math.max(margin, window.innerWidth - rect.width - margin));
+    const clampedTop = Math.min(Math.max(margin, y), Math.max(margin, window.innerHeight - rect.height - margin));
+    setPosition({ left: clampedLeft, top: clampedTop });
+  }, [x, y]);
+
+  useEffect(() => {
+    if (!isPresent) return;
+    const unregisterEscape = registerModalEscape(() => closeRef.current());
+    const handleResize = () => closeRef.current();
+    window.addEventListener("resize", handleResize);
+    return () => {
+      unregisterEscape();
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [isPresent]);
+
   return (
     <m.div
       ref={menuRef}
       className="workspace-custom-contextmenu glass-panel"
       style={{
-        ...menuStyle(x, y, minWidth),
+        ...menuStyle(position.left, position.top, minWidth),
         pointerEvents: isPresent ? "auto" : "none"
       }}
       variants={transformsEnabled ? motionVariants.contextMenu : motionVariants.fade}
@@ -150,6 +180,7 @@ export function WorkspaceContextMenus({
           y={workspaceContextMenu.y}
           minWidth="130px"
           kind="workspace"
+          onClose={onCloseWorkspaceContextMenu}
         >
           <ContextMenuAction
             padding="6px 12px"
@@ -195,6 +226,7 @@ export function WorkspaceContextMenus({
           y={nodeContextMenu.y}
           minWidth="120px"
           kind="node"
+          onClose={onCloseNodeContextMenu}
         >
           <ContextMenuAction
             padding="8px 12px"

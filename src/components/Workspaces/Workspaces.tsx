@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { readLaunchPlan, readWorkspaceOverview, readWorkspaces, commitWorkspace, observeWorkspaces, type WorkspaceCounts } from "./repository";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AnimatePresence, m, useIsPresent, type Transition } from "motion/react";
 import {
   AlertCircle,
@@ -12,9 +13,14 @@ import {
   FileText,
   FolderOpen,
   HelpCircle,
+  Lock,
+  Maximize2,
+  Minus,
+  Play,
   Plus,
   Save,
   Trash2,
+  Unlock,
   Workflow,
   X
 } from "lucide-react";
@@ -37,6 +43,7 @@ import {
 } from "../../plugin/storageEvents";
 import { WorkspaceContextMenus } from "./WorkspaceContextMenus";
 import { WorkspaceListView } from "./WorkspaceListView";
+import { WorkspaceCheck } from "./WorkspaceCheck";
 import {
   DeleteWorkspaceDialog,
   LaunchLogsDialog,
@@ -48,8 +55,6 @@ import {
   COLOR_PRESETS,
   ICON_PRESETS,
   STORAGE_KEY_LOGS,
-  STORAGE_KEY_STEPS,
-  STORAGE_KEY_WORKSPACES,
   type NodeContextMenu,
   type ThemedAlert,
   type Workspace,
@@ -105,6 +110,7 @@ function WorkspaceGraphDetailsDrawer({
       transition={transition}
       data-presence={isPresent ? "present" : "exiting"}
       aria-hidden={!isPresent}
+      onMouseDown={(event) => event.stopPropagation()}
       style={{
         position: "absolute",
         right: "12px",
@@ -128,7 +134,7 @@ function WorkspaceGraphDetailsDrawer({
   );
 }
 
-export function Workspaces({ pluginHost, items }: WorkspacesProps) {
+export function Workspaces({ pluginHost, items, onOpenTasks }: WorkspacesProps) {
   const motionPolicy = useMotionPolicy();
   const fastTransition = useMotionTransition("fast");
   const baseTransition = useMotionTransition("base");
@@ -137,8 +143,16 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
   const drawerTransition = useMotionTransition("dialog");
   const drawerExitTransition = useMotionTransition("drawerExit");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [steps, setSteps] = useState<WorkspaceStep[]>([]);
+  const [counts, setCounts] = useState<Map<string, WorkspaceCounts>>(new Map());
+  const request = useRef(0);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [checkSteps, setCheckSteps] = useState<WorkspaceStep[]>([]);
+  const [revision, setRevision] = useState<number | null>(null);
+  const draftRevision = useRef<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const [editingWorkspace, setEditingWorkspace] = useState<Workspace | null>(null);
+  const [checkingWorkspace, setCheckingWorkspace] = useState<Workspace | null>(null);
   const [editingSteps, setEditingSteps] = useState<WorkspaceStep[]>([]);
   const [isNew, setIsNew] = useState(false);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
@@ -157,13 +171,29 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
   const [nodeContextMenu, setNodeContextMenu] = useState<NodeContextMenu | null>(null);
   const [copiedStep, setCopiedStep] = useState<Partial<WorkspaceStep> | null>(null);
   const graphViewportRef = useRef<HTMLDivElement | null>(null);
+  const graphContentRef = useRef<HTMLDivElement | null>(null);
   const hotkeyInputRef = useRef<HTMLInputElement | null>(null);
   const [expandedStepIds, setExpandedStepIds] = useState<string[]>([]);
   const [editorViewMode, setEditorViewMode] = useState<"card" | "list" | "graph">("graph");
   const [graphPanOffset, setGraphPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [graphZoomLevel, setGraphZoomLevel] = useState<number>(1);
   const [isGraphDragging, setIsGraphDragging] = useState<boolean>(false);
-  const [graphDragStart, setGraphDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const graphPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const graphDragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const isGraphDraggingRef = useRef<boolean>(false);
+  const graphPanRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    graphPanRef.current = graphPanOffset;
+  }, [graphPanOffset]);
+
+  useEffect(() => {
+    return () => {
+      if (graphPanRafRef.current !== null) {
+        window.cancelAnimationFrame(graphPanRafRef.current);
+      }
+    };
+  }, []);
   const [isGraphLocked, setIsGraphLocked] = useState<boolean>(false);
   const [isGraphFullscreen, setIsGraphFullscreen] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -243,18 +273,41 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     }
   }, [isRecordingHotkey]);
 
+  const graphZoomRef = useRef(1);
+  const graphDragOriginRef = useRef({ x: 0, y: 0 });
+  const graphDragMovedRef = useRef(false);
+
+  useEffect(() => {
+    graphZoomRef.current = graphZoomLevel;
+  }, [graphZoomLevel]);
+
   useEffect(() => {
     const viewport = graphViewportRef.current;
     if (!viewport) return;
 
     const handleWheel = (e: WheelEvent) => {
-      e.preventDefault();
+      if ((e.target as Element | null)?.closest(".graph-node-details-drawer")) {
+        return;
+      }
       if (isGraphLocked) return;
-      const zoomFactor = 0.05;
-      setGraphZoomLevel((prevZoom) => {
-        let nextZoom = prevZoom - e.deltaY * zoomFactor * 0.005;
-        return Math.max(0.3, Math.min(2.0, nextZoom));
-      });
+      e.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      const pointerX = e.clientX - rect.left;
+      const pointerY = e.clientY - rect.top;
+      const prevZoom = graphZoomRef.current;
+      const factor = Math.exp(-e.deltaY * 0.0014);
+      const nextZoom = Math.max(0.35, Math.min(2.0, prevZoom * factor));
+      if (Math.abs(nextZoom - prevZoom) < 0.0005) return;
+      const ratio = nextZoom / prevZoom;
+      const prevPan = graphPanRef.current;
+      const nextPan = {
+        x: pointerX - (pointerX - prevPan.x) * ratio,
+        y: pointerY - (pointerY - prevPan.y) * ratio
+      };
+      graphZoomRef.current = nextZoom;
+      graphPanRef.current = nextPan;
+      setGraphZoomLevel(nextZoom);
+      setGraphPanOffset(nextPan);
     };
 
     viewport.addEventListener("wheel", handleWheel, { passive: false });
@@ -282,49 +335,56 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     }
   }, [showLogsModal]);
 
-  // Load from LocalStorage
   useEffect(() => {
-    const rawWs = localStorage.getItem(STORAGE_KEY_WORKSPACES);
-    const rawSteps = localStorage.getItem(STORAGE_KEY_STEPS);
-    if (rawWs) {
+    let sequence = 0;
+    let loaded = false;
+    const off = observeWorkspaces(async (definitions) => {
+      const ticket = ++sequence;
       try {
-        setWorkspaces(JSON.parse(rawWs));
-      } catch (e) {
-        console.error("Failed to parse workspaces", e);
+        if (!definitions && loaded) {
+          const entries = await readWorkspaces();
+          if (ticket === sequence) setWorkspaces(entries);
+          return;
+        }
+        loaded = false;
+        const data = await readWorkspaceOverview();
+        if (ticket !== sequence) return;
+        loaded = true;
+        setRevision(data.revision);
+        setWorkspaces(data.workspaces);
+        setCounts(data.counts);
+        setLoadError("");
+      } catch (error) {
+        if (ticket === sequence) setLoadError(String(error));
       }
-    }
-    if (rawSteps) {
-      try {
-        setSteps(JSON.parse(rawSteps));
-      } catch (e) {
-        console.error("Failed to parse steps", e);
-      }
-    }
-  }, []);
+    });
+    return () => { sequence++; request.current++; off(); };
+  }, [reload]);
 
-  // Handle cross-component editing signal
   useEffect(() => {
     const editId = localStorage.getItem("orbitstart.workspaces.editing_id");
-    if (editId && workspaces.length > 0) {
-      localStorage.removeItem("orbitstart.workspaces.editing_id");
-      const found = workspaces.find((w) => w.id === editId);
-      if (found) {
-        setEditingWorkspace(found);
-        const wsSteps = steps
-          .filter((s) => s.workspaceId === editId)
-          .sort((a, b) => a.order - b.order);
-        setEditingSteps([...wsSteps]);
-        setIsNew(false);
-      }
-    }
-  }, [workspaces, steps]);
+    if (!editId || revision === null) return;
+    localStorage.removeItem("orbitstart.workspaces.editing_id");
+    const selected = workspaces.find(w => w.id === editId);
+    if (selected) void handleEditWorkspace(selected);
+  }, [workspaces, revision]);
 
-  // Save to LocalStorage and reload plugin commands
-  const saveAllData = (nextWs: Workspace[], nextSteps: WorkspaceStep[]) => {
-    localStorage.setItem(STORAGE_KEY_WORKSPACES, JSON.stringify(nextWs));
-    localStorage.setItem(STORAGE_KEY_STEPS, JSON.stringify(nextSteps));
-    setWorkspaces(nextWs);
-    setSteps(nextSteps);
+  useEffect(() => {
+    if (!checkingWorkspace) setCheckSteps([]);
+  }, [checkingWorkspace]);
+
+  const persistWorkspace = async (id: string, workspace: Workspace | null, nextSteps: WorkspaceStep[]) => {
+    if (saving || revision === null) return false;
+    setSaving(true);
+    try {
+      if (draftRevision.current !== revision) throw new Error("工作区已更新。请保留需要的修改，再重新打开工作区。");
+      await commitWorkspace(revision, !workspace ? "delete" : isNew ? "create" : "update", id, workspace, nextSteps);
+    } catch (error) {
+      setThemedAlert({ title: "保存工作区失败", message: String(error), type: "error" });
+      return false;
+    } finally {
+      setSaving(false);
+    }
 
     // Sync workspaces to the background worker runtime
     if (pluginHost && pluginHost.commands && typeof pluginHost.commands.run === "function") {
@@ -332,9 +392,16 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
         console.error("Failed to reload workspaces in plugin", err);
       });
     }
+    return true;
   };
 
   const handleCreateWorkspace = () => {
+    request.current++;
+    if (revision === null) {
+      setThemedAlert({ title: "工作区尚未就绪", message: "请在读取完成后重试", type: "info" });
+      return;
+    }
+    draftRevision.current = revision;
     setEditingWorkspace({
       id: "ws_" + Math.random().toString(36).substr(2, 9),
       name: "",
@@ -357,30 +424,77 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     setIsNew(true);
   };
 
-  const handleEditWorkspace = (ws: Workspace) => {
-    setEditingWorkspace({ ...ws });
-    const wsSteps = steps
-      .filter((s) => s.workspaceId === ws.id)
-      .sort((a, b) => a.order - b.order);
-    setEditingSteps([...wsSteps]);
-    setExpandedStepIds([]);
-    setEditorViewMode("graph");
-    setGraphPanOffset({ x: 0, y: 0 });
-    setGraphZoomLevel(1);
-    setIsGraphLocked(false);
-    setIsGraphFullscreen(false);
-    setSelectedNodeId(null);
-    setIsNew(false);
-  };
+  async function loadPlan(ws: Workspace, check: boolean, stepId?: string) {
+    const ticket = ++request.current;
+    try {
+      const data = await readLaunchPlan(ws.id);
+      if (ticket !== request.current) return;
+      const selected = data.workspaces[0];
+      if (!selected) throw new Error("工作区已被移除");
+      const ordered = data.steps.sort((a, b) => a.order - b.order);
+      if (check) {
+        setCheckSteps(ordered);
+        setCheckingWorkspace(selected);
+        return;
+      }
+      draftRevision.current = data.revision;
+      setEditingWorkspace(selected);
+      setEditingSteps(ordered);
+      setExpandedStepIds(stepId ? [stepId] : []);
+      setEditorViewMode(stepId ? "card" : "graph");
+      setGraphPanOffset({ x: 0, y: 0 });
+      setGraphZoomLevel(1);
+      setIsGraphLocked(false);
+      setIsGraphFullscreen(false);
+      setSelectedNodeId(null);
+      setIsNew(false);
+      if (stepId) requestAnimationFrame(() => {
+        document.querySelector('[data-workspace-step="' + CSS.escape(stepId) + '"]')?.scrollIntoView({ block: "center" });
+      });
+    } catch (error) {
+      if (ticket === request.current) setThemedAlert({ title: "读取启动步骤失败", message: String(error), type: "error" });
+    }
+  }
+
+  function handleEditWorkspace(ws: Workspace) { void loadPlan(ws, false); }
+
+  function closeEditor() {
+    if (saving) return;
+    setEditingWorkspace(null);
+    setEditingSteps([]);
+    setCopiedStep(null);
+  }
 
   const handleDeleteWorkspace = (id: string) => {
+    request.current++;
+    draftRevision.current = revision;
     setDeleteConfirmId(id);
   };
 
-  const getGraphLayout = () => getWorkspaceGraphLayout(editingSteps);
+  const graphLayout = useMemo(() => getWorkspaceGraphLayout(editingSteps), [editingSteps]);
+
+  const zoomAroundViewportCenter = (targetZoom: number) => {
+    const clampedZoom = Math.max(0.35, Math.min(2.0, targetZoom));
+    const prevZoom = graphZoomRef.current;
+    if (Math.abs(clampedZoom - prevZoom) < 0.0005) return;
+    const rect = graphViewportRef.current?.getBoundingClientRect();
+    const drawerAllowance = selectedNodeId ? 336 : 0;
+    const centerX = rect ? Math.max(120, (rect.width - drawerAllowance) / 2) : 280;
+    const centerY = rect ? rect.height / 2 : 240;
+    const ratio = clampedZoom / prevZoom;
+    const prevPan = graphPanRef.current;
+    const nextPan = {
+      x: centerX - (centerX - prevPan.x) * ratio,
+      y: centerY - (centerY - prevPan.y) * ratio
+    };
+    graphZoomRef.current = clampedZoom;
+    graphPanRef.current = nextPan;
+    setGraphZoomLevel(clampedZoom);
+    setGraphPanOffset(nextPan);
+  };
 
   const handleZoomToFit = () => {
-    const { nodes } = getGraphLayout();
+    const { nodes } = graphLayout;
     if (nodes.length === 0) return;
     const xs = nodes.map(n => n.x);
     const ys = nodes.map(n => n.y);
@@ -388,25 +502,32 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
-    
-    const graphW = maxX - minX + 220;
-    const graphH = maxY - minY + 150;
-    
-    const canvasW = 550;
-    const canvasH = 360;
-    
+
+    const graphW = Math.max(240, maxX - minX + 240);
+    const graphH = Math.max(160, maxY - minY + 160);
+
+    const rect = graphViewportRef.current?.getBoundingClientRect();
+    const drawerAllowance = selectedNodeId ? 336 : 0;
+    const canvasW = rect ? Math.max(320, rect.width - drawerAllowance - 48) : 640;
+    const canvasH = rect ? Math.max(240, rect.height - 84) : 440;
+
     const scaleX = canvasW / graphW;
     const scaleY = canvasH / graphH;
-    const newZoom = Math.max(0.5, Math.min(1.2, Math.min(scaleX, scaleY)));
-    
+    const newZoom = Math.max(0.45, Math.min(1.15, Math.min(scaleX, scaleY)));
+
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
-    
+    const centerX = rect ? (rect.width - drawerAllowance) / 2 : 320;
+    const centerY = rect ? rect.height / 2 : 240;
+
+    const nextPan = {
+      x: centerX - midX * newZoom,
+      y: centerY - midY * newZoom
+    };
+    graphZoomRef.current = newZoom;
+    graphPanRef.current = nextPan;
     setGraphZoomLevel(newZoom);
-    setGraphPanOffset({
-      x: 275 - midX * newZoom,
-      y: 160 - midY * newZoom
-    });
+    setGraphPanOffset(nextPan);
   };
 
   const handleNodeContextMenu = (e: React.MouseEvent, nodeId: string) => {
@@ -420,31 +541,75 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
   };
 
   const handleGraphMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isGraphLocked) return;
     if (e.button !== 0) return;
+    const target = e.target as Element | null;
+    if (
+      target?.closest(
+        ".graph-workspace-node, .graph-controls, .graph-node-details-drawer, button, input, select, textarea"
+      )
+    ) {
+      return;
+    }
+    graphDragOriginRef.current = { x: e.clientX, y: e.clientY };
+    graphDragMovedRef.current = false;
+    if (isGraphLocked) return;
+    isGraphDraggingRef.current = true;
     setIsGraphDragging(true);
-    setGraphDragStart({ x: e.clientX - graphPanOffset.x, y: e.clientY - graphPanOffset.y });
+    graphDragStartRef.current = {
+      x: e.clientX - graphPanRef.current.x,
+      y: e.clientY - graphPanRef.current.y
+    };
   };
 
   const handleGraphMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isGraphDragging) return;
-    setGraphPanOffset({
-      x: e.clientX - graphDragStart.x,
-      y: e.clientY - graphDragStart.y
-    });
+    if (!isGraphDraggingRef.current) return;
+    if (
+      !graphDragMovedRef.current &&
+      Math.hypot(e.clientX - graphDragOriginRef.current.x, e.clientY - graphDragOriginRef.current.y) > 4
+    ) {
+      graphDragMovedRef.current = true;
+    }
+    const nextX = e.clientX - graphDragStartRef.current.x;
+    const nextY = e.clientY - graphDragStartRef.current.y;
+    graphPanRef.current = { x: nextX, y: nextY };
+    if (graphPanRafRef.current === null) {
+      graphPanRafRef.current = window.requestAnimationFrame(() => {
+        graphPanRafRef.current = null;
+        const { x, y } = graphPanRef.current;
+        const zoom = graphZoomRef.current;
+        if (graphContentRef.current) {
+          graphContentRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${zoom})`;
+        }
+        if (graphViewportRef.current) {
+          graphViewportRef.current.style.backgroundPosition = `${x}px ${y}px`;
+        }
+      });
+    }
   };
 
   const handleGraphMouseUp = () => {
+    const wasDragging = isGraphDraggingRef.current;
+    if (!wasDragging) return;
+    isGraphDraggingRef.current = false;
+    if (graphPanRafRef.current !== null) {
+      window.cancelAnimationFrame(graphPanRafRef.current);
+      graphPanRafRef.current = null;
+    }
     setIsGraphDragging(false);
+    setGraphPanOffset({ ...graphPanRef.current });
+    if (!graphDragMovedRef.current && selectedNodeId) {
+      setSelectedNodeId(null);
+    }
   };
 
   useEffect(() => {
-    if (editorViewMode === "graph") {
-      setTimeout(() => {
+    if (editorViewMode === "graph" && editingWorkspace) {
+      const timer = window.setTimeout(() => {
         handleZoomToFit();
-      }, 50);
+      }, 60);
+      return () => window.clearTimeout(timer);
     }
-  }, [editorViewMode]);
+  }, [editorViewMode, editingWorkspace?.id, isGraphFullscreen]);
 
   const handleHotkeyKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     e.preventDefault();
@@ -472,39 +637,24 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     }
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!editingWorkspace) return;
     if (!editingWorkspace.name.trim()) {
       setThemedAlert({ title: "提示", message: "工作区名称不能为空", type: "error" });
       return;
     }
 
-    let nextWs = [...workspaces];
-    if (isNew) {
-      nextWs.push(editingWorkspace);
-    } else {
-      nextWs = nextWs.map((w) => (w.id === editingWorkspace.id ? editingWorkspace : w));
-    }
-
-    // Filter out step updates for this workspace, then merge new steps
-    const cleanSteps = steps.filter((s) => s.workspaceId !== editingWorkspace.id);
     const updatedSteps = editingSteps.map((s, idx) => ({
       ...s,
       order: idx + 1,
       updatedAt: new Date().toISOString()
     }));
 
-    // Sync shortcut to the system
-    invoke("update_workspace_hotkey", { 
-      workspaceId: editingWorkspace.id, 
-      newHotkey: editingWorkspace.hotkey || null 
-    }).catch((err) => {
-      console.error("Failed to update workspace hotkey:", err);
-    });
+    if (!await persistWorkspace(editingWorkspace.id, {
+      ...editingWorkspace, name: editingWorkspace.name.trim(), updatedAt: new Date().toISOString()
+    }, updatedSteps)) return;
 
-    saveAllData(nextWs, [...cleanSteps, ...updatedSteps]);
-    setEditingWorkspace(null);
-    setEditingSteps([]);
+    closeEditor();
   };
 
   const handleCaptureWindowLayout = async () => {
@@ -759,8 +909,11 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
           if (item) {
             merged.title = item.title;
             merged.target = item.target;
-            merged.type = item.kind as any;
-            merged.arguments = item.arguments || "";
+            // Linked catalog scripts use launchItem, not the inline-script editor.
+            // Empty overrides let the launcher resolve portable paths and current arguments.
+            merged.type = "item";
+            merged.arguments = "";
+            merged.scriptConfig = undefined;
           }
         }
         return merged;
@@ -768,8 +921,33 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
     );
   };
 
+  const isDescendantStep = (candidateParentId: string, nodeId: string): boolean => {
+    const visited = new Set<string>([nodeId]);
+    const queue = [nodeId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      for (const step of editingSteps) {
+        if (step.dependsOn?.includes(current) && !visited.has(step.id)) {
+          if (step.id === candidateParentId) return true;
+          visited.add(step.id);
+          queue.push(step.id);
+        }
+      }
+    }
+    return false;
+  };
+
   const handleDeleteStep = (stepId: string) => {
-    setEditingSteps(editingSteps.filter((s) => s.id !== stepId));
+    setEditingSteps((previous) =>
+      previous
+        .filter((s) => s.id !== stepId)
+        .map((s) =>
+          s.dependsOn?.includes(stepId)
+            ? { ...s, dependsOn: s.dependsOn.filter((dep) => dep !== stepId) }
+            : s
+        )
+    );
+    setSelectedNodeId((current) => (current === stepId ? null : current));
   };
 
   const handleCopyNode = (stepId: string) => {
@@ -881,6 +1059,10 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
   };
 
   const handleLaunch = async (workspace: Workspace) => {
+    if (!workspace.enabled) {
+      setThemedAlert({ title: "工作区已停用", message: "请先编辑工作区，检查启动步骤并启用后保存。", type: "info" });
+      return;
+    }
     if (launchInFlightRef.current) {
       if (launchInFlightRef.current !== workspace.id) {
         setThemedAlert({
@@ -905,7 +1087,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
       workspaceId: workspace.id,
       workspaceName: workspace.name,
       currentStepIndex: 0,
-      totalSteps: steps.filter((step) => step.workspaceId === workspace.id && step.enabled).length,
+      totalSteps: counts.get(workspace.id)?.enabled ?? 0,
       currentStepId: null,
       currentStepTitle: "",
       completedStepIds: [],
@@ -953,15 +1135,6 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
               ? "error"
               : "success";
         setLaunchState(finalLaunchState);
-        // Refresh local view count and launched stats
-        setTimeout(() => {
-          const rawWs = localStorage.getItem(STORAGE_KEY_WORKSPACES);
-          if (rawWs) {
-            try {
-              setWorkspaces(JSON.parse(rawWs));
-            } catch (e) {}
-          }
-        }, 1500);
       } else {
         setLaunchState("error");
         setThemedAlert({
@@ -1055,9 +1228,21 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
         <div className="workspace-editor glass-panel">
           <div className="panel-header">
             <h2>{isNew ? "新建工作区" : "编辑工作区"}</h2>
-            <button className="icon-button" onClick={() => setEditingWorkspace(null)}>
-              <X size={20} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              {!isNew && editingWorkspace && (
+                <button
+                  type="button"
+                  className="secondary-action compact-action"
+                  disabled={launchingId === editingWorkspace.id || !editingWorkspace.enabled || !workspaces.find(w => w.id === editingWorkspace.id)?.enabled}
+                  onClick={() => void handleLaunch(editingWorkspace)}
+                >
+                  <Play size={14} /> 试运行
+                </button>
+              )}
+              <button type="button" className="icon-button" aria-label="关闭编辑" disabled={saving} onClick={closeEditor}>
+                <X size={20} />
+              </button>
+            </div>
           </div>
 
           <div className="editor-body">
@@ -1134,6 +1319,11 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                 </span>
               </div>
 
+              <label style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text)" }}>
+                <input type="checkbox" checked={editingWorkspace.enabled}
+                  onChange={e => setEditingWorkspace({ ...editingWorkspace, enabled: e.target.checked })} />
+                启用工作区{!editingWorkspace.enabled && " · 请先检查路径、启动参数和脚本内容"}
+              </label>
               <div className="input-group" style={{ flexDirection: "row", alignItems: "center", gap: "10px", margin: "var(--space-2) 0" }}>
                 <input 
                   type="checkbox" 
@@ -1264,6 +1454,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                     return (
                       <m.div
                         key={step.id}
+                        data-workspace-step={step.id}
                         className="step-item glass-card"
                         variants={
                           motionPolicy.transformsEnabled
@@ -1568,13 +1759,14 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                               <div className="step-input" style={{ width: "130px" }}>
                                 <label>等待条件类型</label>
                                 <select
-                                  value={step.waitCondition?.type || "time"}
+                                  value={step.waitCondition?.type === "process_start" ? "process" : step.waitCondition?.type || "time"}
                                   onChange={(e) => handleUpdateStep(step.id, { 
                                     waitCondition: { ...(step.waitCondition || { value: "", timeoutMs: 30000 }), type: e.target.value as any } 
                                   })}
                                 >
                                   <option value="time">固定时间</option>
                                   <option value="process">进程运行中</option>
+                                  <option value="process_stop">进程退出</option>
                                   <option value="port">TCP端口可访问</option>
                                   <option value="path">文件路径存在</option>
                                   <option value="url">URL可访问</option>
@@ -1595,7 +1787,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                               <div className="step-input" style={{ flex: 1, minWidth: 0 }}>
                                 <label>
                                   {step.waitCondition?.type === "time" && "等待时间 (毫秒)"}
-                                  {step.waitCondition?.type === "process" && "进程名称 (例如: vmware.exe)"}
+                                  {step.waitCondition?.type?.startsWith("process") && "进程名称 (例如: vmware.exe)"}
                                   {step.waitCondition?.type === "port" && "端口地址 (例如: localhost:3000)"}
                                   {step.waitCondition?.type === "path" && "本地或共享路径 (例如: E:\\Projects)"}
                                   {step.waitCondition?.type === "url" && "HTTP/HTTPS 链接 (例如: http://127.0.0.1:80)"}
@@ -1997,7 +2189,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                   )}
 
                   {editorViewMode === "graph" && (() => {
-                    const { nodes, edges } = getGraphLayout();
+                    const { nodes, edges } = graphLayout;
                     const selectedNode = nodes.find(n => n.id === selectedNodeId);
                     const selectedStep = selectedNode?.step;
                     
@@ -2064,14 +2256,16 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                             height: "100%",
                             flexGrow: 1,
                             overflow: "hidden",
-                            cursor: isGraphDragging ? "grabbing" : "grab",
+                            cursor: isGraphLocked ? "default" : isGraphDragging ? "grabbing" : "grab",
                             background: "radial-gradient(var(--graph-dot, color-mix(in srgb, var(--text) 8%, transparent)) 1px, transparent 0)",
-                            backgroundSize: "24px 24px"
+                            backgroundSize: `${Math.max(10, Math.round(24 * graphZoomLevel))}px ${Math.max(10, Math.round(24 * graphZoomLevel))}px`,
+                            backgroundPosition: `${graphPanOffset.x}px ${graphPanOffset.y}px`
                           }}
                         >
                           <div 
+                            ref={graphContentRef}
                             style={{
-                              transform: `translate(${graphPanOffset.x}px, ${graphPanOffset.y}px) scale(${graphZoomLevel})`,
+                              transform: `translate3d(${graphPanOffset.x}px, ${graphPanOffset.y}px, 0) scale(${graphZoomLevel})`,
                               transformOrigin: "0 0",
                               width: "100%",
                               height: "100%",
@@ -2091,12 +2285,6 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                   top: 0
                                 }}
                               >
-                                <defs>
-                                  <filter id="glow-connector" x="-20%" y="-20%" width="140%" height="140%">
-                                    <feGaussianBlur stdDeviation="3" result="blur" />
-                                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                                  </filter>
-                                </defs>
                                 <AnimatePresence initial={false}>
                                 {edges.map(edge => {
                                   const fromY = edge.py + (edge.fromId === "ROOT" ? 33 : 31);
@@ -2116,21 +2304,21 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                         d={pathD}
                                         fill="none"
                                         stroke={editingWorkspace?.color || "var(--accent, var(--gold))"}
-                                        strokeWidth={4}
+                                        strokeWidth={5}
                                         initial={motionPolicy.transformsEnabled ? { pathLength: 0 } : false}
                                         animate={{ pathLength: 1 }}
                                         transition={panelTransition}
-                                        style={{ opacity: 0.15, filter: "url(#glow-connector)" }}
+                                        style={{ opacity: 0.14 }}
                                       />
                                       <m.path
                                         d={pathD}
                                         fill="none"
                                         stroke={editingWorkspace?.color || "var(--accent, var(--gold))"}
-                                        strokeWidth={1.5}
+                                        strokeWidth={1.6}
                                         initial={motionPolicy.transformsEnabled ? { pathLength: 0 } : false}
                                         animate={{ pathLength: 1 }}
                                         transition={panelTransition}
-                                        style={{ opacity: 0.8 }}
+                                        style={{ opacity: 0.85 }}
                                       />
                                       <rect 
                                         x={edge.px - 3} 
@@ -2251,8 +2439,9 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                       background: "var(--surface)",
                                       border: isSelected ? `2px solid ${stepColor}` : "1px solid var(--line-strong)",
                                       boxShadow: isSelected 
-                                        ? `0 0 14px ${stepColor}40`
+                                        ? `0 0 14px color-mix(in srgb, ${stepColor} 35%, transparent)`
                                         : "var(--shadow-card)",
+                                      opacity: node.step?.enabled === false ? 0.55 : 1,
                                       display: "flex",
                                       alignItems: "center",
                                       padding: "8px",
@@ -2267,7 +2456,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                         width: "28px",
                                         height: "28px",
                                         borderRadius: "6px",
-                                        background: `${stepColor}15`,
+                                        background: `color-mix(in srgb, ${stepColor} 16%, transparent)`,
                                         display: "flex",
                                         alignItems: "center",
                                         justifyContent: "center",
@@ -2372,6 +2561,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
 
                           <div 
                             className="graph-controls glass-panel"
+                            onMouseDown={(e) => e.stopPropagation()}
                             style={{
                               position: "absolute",
                               right: "12px",
@@ -2390,11 +2580,11 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                             <MotionTooltipButton
                               type="button" 
                               className="icon-button"
-                              tooltip={isGraphLocked ? "解锁画幅编辑" : "锁定画幅编辑"}
+                              tooltip={isGraphLocked ? "解锁画布拖拽/缩放" : "锁定画布拖拽/缩放"}
                               onClick={() => setIsGraphLocked(!isGraphLocked)}
-                              style={{ color: isGraphLocked ? "#ef4444" : "var(--text)" }}
+                              style={{ color: isGraphLocked ? "var(--danger, #ef4444)" : "var(--text)" }}
                             >
-                              {isGraphLocked ? <X size={14} /> : <Save size={14} />}
+                              {isGraphLocked ? <Lock size={14} /> : <Unlock size={14} />}
                             </MotionTooltipButton>
                             <div style={{ width: "1px", height: "14px", background: "var(--line)" }} />
                             <MotionTooltipButton
@@ -2403,32 +2593,39 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                               tooltip="自适应居中"
                               onClick={handleZoomToFit}
                             >
-                              <Workflow size={14} />
+                              <Maximize2 size={14} />
                             </MotionTooltipButton>
                             <MotionTooltipButton
                               type="button" 
                               className="icon-button"
                               tooltip="缩小"
-                              onClick={() => setGraphZoomLevel(Math.max(0.3, graphZoomLevel - 0.1))}
+                              onClick={() => zoomAroundViewportCenter(graphZoomRef.current - 0.12)}
                             >
-                              <ArrowDown size={14} />
+                              <Minus size={14} />
                             </MotionTooltipButton>
-                            <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", minWidth: "32px", textAlign: "center" }}>
+                            <MotionTooltipButton
+                              type="button"
+                              className="icon-button"
+                              tooltip="重置为 100%"
+                              onClick={() => zoomAroundViewportCenter(1)}
+                              style={{ fontSize: "0.68rem", color: "var(--text-muted)", minWidth: "38px", textAlign: "center", padding: "0 4px" }}
+                            >
                               {Math.round(graphZoomLevel * 100)}%
-                            </span>
+                            </MotionTooltipButton>
                             <MotionTooltipButton
                               type="button" 
                               className="icon-button"
                               tooltip="放大"
-                              onClick={() => setGraphZoomLevel(Math.min(2.0, graphZoomLevel + 0.1))}
+                              onClick={() => zoomAroundViewportCenter(graphZoomRef.current + 0.12)}
                             >
-                              <ArrowUp size={14} />
+                              <Plus size={14} />
                             </MotionTooltipButton>
                           </div>
 
                           <button 
                             type="button" 
                             className="secondary-action compact-action"
+                            onMouseDown={(e) => e.stopPropagation()}
                             onClick={() => setIsGraphFullscreen(!isGraphFullscreen)}
                             style={{
                               position: "absolute",
@@ -2446,7 +2643,7 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
-                              transition: "background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard)",
+                              transition: "right var(--motion-dialog) var(--ease-enter), background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard)",
                               pointerEvents: "auto"
                             }}
                           >
@@ -2551,22 +2748,36 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                 </div>
 
                                 <div className="step-input" style={{ width: "100%" }}>
+                                  <label style={{ fontSize: "0.72rem", display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedStep.enabled !== false}
+                                      onChange={(e) => handleUpdateStep(selectedNode.id, { enabled: e.target.checked })}
+                                    />
+                                    <span>启用此步骤</span>
+                                  </label>
+                                </div>
+
+                                <div className="step-input" style={{ width: "100%" }}>
                                   <label style={{ fontSize: "0.7rem" }}>依赖前驱节点 (决定连接关系)</label>
                                   <select
                                     value={selectedStep.dependsOn && selectedStep.dependsOn[0] ? selectedStep.dependsOn[0] : "ROOT"}
                                     onChange={(e) => {
                                       const parentId = e.target.value;
+                                      const secondaryDeps = (selectedStep.dependsOn ?? [])
+                                        .slice(1)
+                                        .filter((dep) => dep !== parentId && dep !== selectedNode.id);
                                       if (parentId === "ROOT") {
-                                        handleUpdateStep(selectedNode.id, { dependsOn: [] });
+                                        handleUpdateStep(selectedNode.id, { dependsOn: secondaryDeps });
                                       } else {
-                                        handleUpdateStep(selectedNode.id, { dependsOn: [parentId] });
+                                        handleUpdateStep(selectedNode.id, { dependsOn: [parentId, ...secondaryDeps] });
                                       }
                                     }}
                                     style={{ width: "100%", height: "28px", fontSize: "0.75rem", background: "var(--field)", border: "1px solid var(--line)", color: "var(--text)" }}
                                   >
                                     <option value="ROOT">启动工作区 (根节点)</option>
                                     {editingSteps
-                                      .filter(s => s.id !== selectedNode.id)
+                                      .filter((s) => s.id !== selectedNode.id && !isDescendantStep(s.id, selectedNode.id))
                                       .map((s, sIdx) => (
                                         <option key={s.id} value={s.id}>
                                           步骤 {sIdx + 1}: {s.title}
@@ -2741,56 +2952,81 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                                   </div>
                                 )}
 
-                                {selectedStep.type === "wait" && (
+                                {selectedStep.type === "wait" && (() => {
+                                  const rawWaitType = selectedStep.waitCondition?.type as string | undefined;
+                                  const waitType =
+                                    rawWaitType === "process_start"
+                                      ? "process"
+                                      : rawWaitType || "time";
+                                  return (
                                   <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%", background: "rgba(255,255,255,0.02)", padding: "8px", borderRadius: "6px", border: "1px solid var(--line)" }}>
                                     <div className="step-input" style={{ width: "100%" }}>
                                       <label style={{ fontSize: "0.7rem" }}>等待类型</label>
                                       <select
-                                        value={selectedStep.waitCondition?.type || "time"}
+                                        value={waitType}
                                         onChange={(e) => handleUpdateStep(selectedNode.id, { 
                                           waitCondition: { ...(selectedStep.waitCondition || { value: "", timeoutMs: 30000 }), type: e.target.value as any }
                                         })}
                                         style={{ width: "100%", height: "28px", fontSize: "0.75rem", background: "var(--field)", border: "1px solid var(--line)", color: "var(--text)" }}
                                       >
-                                        <option value="time">指定时间 (延迟等待)</option>
-                                        <option value="process_start">进程启动 (等待软件打开)</option>
-                                        <option value="process_stop">进程退出 (等待软件关闭)</option>
-                                        <option value="port">端口开放 (等待TCP服务就绪)</option>
+                                        <option value="time">固定时间延迟 (毫秒)</option>
+                                        <option value="process">进程启动 (等待软件就绪)</option>
+                                        <option value="process_stop">进程退出</option>
+                                        <option value="port">本地端口开放 (TCP 探测)</option>
+                                        <option value="path">文件/目录出现</option>
+                                        <option value="url">网址可访问 (HTTP 探测)</option>
                                       </select>
                                     </div>
 
                                     <div className="step-input" style={{ width: "100%" }}>
                                       <label style={{ fontSize: "0.7rem" }}>
-                                        {selectedStep.waitCondition?.type === "time" ? "等待时间 (毫秒)" :
-                                         selectedStep.waitCondition?.type === "port" ? "端口号 (或 host:port)" : "进程名 (例如: chrome.exe)"}
+                                        {waitType === "time"
+                                          ? "等待时间 (毫秒)"
+                                          : waitType === "port"
+                                            ? "端口号 (如: 3000 或 8080)"
+                                            : waitType === "path"
+                                              ? "文件或目录路径"
+                                              : waitType === "url"
+                                                ? "待探测 URL"
+                                                : "进程名 (例如: chrome.exe)"}
                                       </label>
                                       <input
                                         type="text"
                                         value={selectedStep.waitCondition?.value || ""}
                                         onChange={(e) => handleUpdateStep(selectedNode.id, { 
-                                          waitCondition: { ...(selectedStep.waitCondition || { type: "time", timeoutMs: 30000 }), value: e.target.value }
+                                          waitCondition: { ...(selectedStep.waitCondition || { type: waitType as any, timeoutMs: 30000 }), type: waitType as any, value: e.target.value }
                                         })}
-                                        placeholder={selectedStep.waitCondition?.type === "time" ? "3000" :
-                                                     selectedStep.waitCondition?.type === "port" ? "8080" : "app.exe"}
+                                        placeholder={
+                                          waitType === "time"
+                                            ? "3000"
+                                            : waitType === "port"
+                                              ? "8080"
+                                              : waitType === "path"
+                                                ? "C:\\ready.flag"
+                                                : waitType === "url"
+                                                  ? "http://127.0.0.1:3000/health"
+                                                  : "app.exe"
+                                        }
                                         style={{ width: "100%", height: "28px", fontSize: "0.75rem" }}
                                       />
                                     </div>
 
-                                    {selectedStep.waitCondition?.type !== "time" && (
+                                    {waitType !== "time" && (
                                       <div className="step-input" style={{ width: "100%" }}>
                                         <label style={{ fontSize: "0.7rem" }}>超时时间 (毫秒)</label>
                                         <input
                                           type="number"
                                           value={selectedStep.waitCondition?.timeoutMs || 30000}
                                           onChange={(e) => handleUpdateStep(selectedNode.id, { 
-                                            waitCondition: { ...(selectedStep.waitCondition || { type: "process_start", value: "" }), timeoutMs: parseInt(e.target.value) || 30000 }
+                                            waitCondition: { ...(selectedStep.waitCondition || { type: waitType as any, value: "" }), type: waitType as any, timeoutMs: parseInt(e.target.value) || 30000 }
                                           })}
                                           style={{ width: "100%", height: "28px", fontSize: "0.75rem" }}
                                         />
                                       </div>
                                     )}
                                   </div>
-                                )}
+                                  );
+                                })()}
 
                                 {selectedStep.type !== "wait" && (
                                   <div className="step-input" style={{ width: "100%" }}>
@@ -2909,10 +3145,10 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
             </div>
 
             <div className="editor-footer">
-              <button className="secondary-action" onClick={() => setEditingWorkspace(null)}>
+              <button className="secondary-action" disabled={saving} onClick={closeEditor}>
                 取消
               </button>
-              <button className="primary-action" onClick={handleSaveEdit}>
+              <button className="primary-action" onClick={handleSaveEdit} disabled={saving}>
                 <Save size={16} /> 保存工作区
               </button>
             </div>
@@ -2922,9 +3158,13 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
         <>
           <div className="workspace-list-motion-stack">
             <div className="workspace-list-motion-layer">
-              <WorkspaceListView
+              {loadError && <p role="alert">工作区读取失败 · {loadError} <button className="secondary-action" onClick={() => { setLoadError(""); setReload(n => n + 1); }}>重试</button></p>}
+              {(!loadError || revision !== null) && <WorkspaceListView
+                onCheck={ws => void loadPlan(ws, true)}
+                onOpenTasks={onOpenTasks}
                 workspaces={workspaces}
-                steps={steps}
+                counts={counts}
+                loading={revision === null}
                 launchingId={launchingId}
                 onCreateWorkspace={handleCreateWorkspace}
                 onOpenLogs={() => setShowLogsModal(true)}
@@ -2936,12 +3176,19 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
                   event.stopPropagation();
                   setWorkspaceContextMenu({ x: event.clientX, y: event.clientY, workspace });
                 }}
-              />
+              />}
             </div>
           </div>
         </>
       )}
 
+      {checkingWorkspace && <WorkspaceCheck workspace={checkingWorkspace} items={items} steps={checkSteps}
+        onClose={() => setCheckingWorkspace(null)}
+        onLaunch={() => { setCheckingWorkspace(null); void handleLaunch(checkingWorkspace); }}
+        onEdit={id => {
+          setCheckingWorkspace(null);
+          void loadPlan(checkingWorkspace, false, id);
+        }}/>}
       <ResourceSelectorModal
         selectorStepId={selectorStepId}
         selectorSearch={selectorSearch}
@@ -2954,14 +3201,8 @@ export function Workspaces({ pluginHost, items }: WorkspacesProps) {
       <DeleteWorkspaceDialog
         workspace={deleteConfirmId ? workspaces.find((workspace) => workspace.id === deleteConfirmId) || null : null}
         onClose={() => setDeleteConfirmId(null)}
-        onConfirm={(workspaceId) => {
-          invoke("update_workspace_hotkey", { workspaceId, newHotkey: null }).catch((error) => {
-            console.error("Failed to unregister hotkey on delete", error);
-          });
-          saveAllData(
-            workspaces.filter((workspace) => workspace.id !== workspaceId),
-            steps.filter((step) => step.workspaceId !== workspaceId)
-          );
+        onConfirm={async (workspaceId) => {
+          if (!await persistWorkspace(workspaceId, null, [])) return;
           setDeleteConfirmId(null);
         }}
         getWorkspaceIcon={getWorkspaceIcon}

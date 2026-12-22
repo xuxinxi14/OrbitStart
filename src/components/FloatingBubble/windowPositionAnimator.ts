@@ -32,6 +32,7 @@ export class WindowPositionAnimator {
   private readonly onError: PositionErrorHandler;
   private inFlight: Promise<void> | null = null;
   private queued: PositionRequest | null = null;
+  private lastSent: { appWindow: PositionableWindow; x: number; y: number } | null = null;
   private idleResolvers = new Set<() => void>();
   private animationToken = 0;
   private activeAnimation: ActiveAnimation | null = null;
@@ -43,10 +44,22 @@ export class WindowPositionAnimator {
 
   queueLatest(appWindow: PositionableWindow, x: number, y: number) {
     if (this.disposed) return;
+    const roundedX = Math.round(x);
+    const roundedY = Math.round(y);
+    if (
+      !this.inFlight &&
+      !this.queued &&
+      this.lastSent &&
+      this.lastSent.appWindow === appWindow &&
+      this.lastSent.x === roundedX &&
+      this.lastSent.y === roundedY
+    ) {
+      return;
+    }
     this.queued = {
       appWindow,
-      x: Math.round(x),
-      y: Math.round(y),
+      x: roundedX,
+      y: roundedY,
     };
     this.flush();
   }
@@ -102,7 +115,7 @@ export class WindowPositionAnimator {
 
         const elapsed = now - startTime;
         const progress = Math.min(elapsed / durationMs, 1);
-        const easedProgress = progress * (2 - progress);
+        const easedProgress = 1 - Math.pow(1 - progress, 3);
         const currentX = startX + (endX - startX) * easedProgress;
         const currentY = startY + (endY - startY) * easedProgress;
 
@@ -182,9 +195,20 @@ export class WindowPositionAnimator {
 
     const request = this.queued;
     this.queued = null;
+    if (
+      this.lastSent &&
+      this.lastSent.appWindow === request.appWindow &&
+      this.lastSent.x === request.x &&
+      this.lastSent.y === request.y
+    ) {
+      this.resolveIdleWaitersIfIdle();
+      return;
+    }
+    this.lastSent = { appWindow: request.appWindow, x: request.x, y: request.y };
     this.inFlight = Promise.resolve()
       .then(() => request.appWindow.setPosition(new PhysicalPosition(request.x, request.y)))
       .catch((error) => {
+        this.lastSent = null;
         try {
           this.onError(error);
         } catch {

@@ -1,0 +1,231 @@
+/* 1. Typography */
+:root[data-theme-style="atelier"] h1,
+:root[data-theme-style="atelier"] h2,
+:root[data-theme-style="atelier"] h3,
+:root[data-theme-style="atelier"] .topbar h1,
+:root[data-theme-style="atelier"] .setting-card h2,
+:root[data-theme-style="atelier"] .panel-card h2,
+:root[data-theme-style="atelier"] .modal-head h2,
+:root[data-theme-style="atelier"] .kpi-card strong {
+  font-family: var(--font-title), Georgia, "Times New Roman", "Noto Serif SC", "Microsoft YaHei UI", serif !important;
+}
+:root[data-theme-style="atelier"] body,
+:root[data-theme-style="atelier"] button,
+:root[data-theme-style="atelier"] input,
+:root[data-theme-style="atelier"] select,
+:root[data-theme-style="atelier"] textarea {
+  font-family: var(--font-body), Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif !important;
+}
+:root[data-theme-style="atelier"] .brand-mark strong,
+:root[data-theme-style="atelier"] .brand-mark span {
+  font-family: var(--font-body), Inter, "Microsoft YaHei UI", "PingFang SC", sans-serif !important;
+}
+:root[data-theme-style="atelier"] .eyebrow {
+  color: var(--accent) !important;
+  font-family: var(--font-ui), Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif !important;
+}
+/* 2. Primary Buttons, Menu Items & Selected Tabs */
+:root[data-theme-style="atelier"] .primary-action,
+:root[data-theme-style="atelier"] .primary-action:disabled {
+  background: var(--accent) !important;
+  color: var(--on-accent, var(--bg)) !important;
+  border: 1px solid var(--accent) !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+:root[data-theme-style="atelier"] .primary-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text)) !important;
+  color: var(--on-accent, var(--bg)) !important;
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--text)) !important;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 26%, transparent) !important;
+}
+:root[data-theme-style="atelier"] .secondary-action,
+:root[data-theme-style="atelier"] .wide-command {
+  background: var(--surface) !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--soft) !important;
+}
+:root[data-theme-style="atelier"] .secondary-action:hover,
+:root[data-theme-style="atelier"] .wide-command:hover {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--accent) !important;
+  color: var(--text) !important;
+}
+:root[data-theme-style="atelier"] .danger-action {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--danger) !important;
+}
+:root[data-theme-style="atelier"] .group-tabs button,
+:root[data-theme-style="atelier"] .add-group-tab-pinned {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme-style="atelier"] .group-tabs button.selected {
+  background: var(--accent) !important;
+  color: var(--on-accent, var(--bg)) !important;
+  border-color: var(--accent) !important;
+}
+:root[data-theme-style="atelier"] .settings-menu button.active {
+  background: var(--surface-soft) !important;
+  color: var(--accent) !important;
+}
+:root[data-theme-style="atelier"] .rail-button.active {
+  background: var(--surface) !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--accent) !important;
+}
+/* Hover behaviors for rail, menu, and group tab buttons */
+:root[data-theme-style="atelier"] .rail-button:hover,
+:root[data-theme-style="atelier"] .settings-menu button:hover,
+:root[data-theme-style="atelier"] .group-tabs button:hover:not(.selected) {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+  border-color: var(--line-strong) !important;
+}
+:root[data-theme-style="atelier"] .window-controls button:hover {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+}
+/* 3. Division Borders & Cards Style */
+:root[data-theme-style="atelier"] .sidebar {
+  background: var(--bg) !important;
+  box-shadow: none !important;
+}
+:root[data-theme-style="atelier"] .mini-panel {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+:root[data-theme-style="atelier"] .kpi-card,
+:root[data-theme-style="atelier"] .surface-panel,
+:root[data-theme-style="atelier"] .setting-card,
+:root[data-theme-style="atelier"] .panel-card,
+:root[data-theme-style="atelier"] .status-card,
+:root[data-theme-style="atelier"] .settings-menu,
+:root[data-theme-style="atelier"] .about-stats span,
+:root[data-theme-style="atelier"] .demo-box,
+:root[data-theme-style="atelier"] .resource-row,
+:root[data-theme-style="atelier"] .toast-line,
+:root[data-theme-style="atelier"] .batch-toolbar {
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+  border-radius: var(--radius) !important;
+}
+:root[data-theme-style="atelier"] .kpi-card,
+:root[data-theme-style="atelier"] .surface-panel {
+  border: 1px solid var(--line-strong) !important;
+  background: var(--surface) !important;
+}
+/* 4. Hover card style for resource-row */
+:root[data-theme-style="atelier"] .resource-row:hover {
+  background: var(--surface) !important;
+  border-color: var(--accent-2) !important;
+  box-shadow: var(--elev-raised) !important;
+}
+:root[data-theme-style="atelier"] .resource-row.selected {
+  border-color: var(--accent-2) !important;
+}
+/* 5. Inputs & Fields styling */
+:root[data-theme-style="atelier"] .setting-list input,
+:root[data-theme-style="atelier"] .setting-list select,
+:root[data-theme-style="atelier"] .form-grid input,
+:root[data-theme-style="atelier"] .form-grid select,
+:root[data-theme-style="atelier"] .form-grid textarea,
+:root[data-theme-style="atelier"] .backup-panel textarea,
+:root[data-theme-style="atelier"] .dialog-body input,
+:root[data-theme-style="atelier"] .dialog-body select {
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-radius: var(--radius-sm) !important;
+}
+:root[data-theme-style="atelier"] .search-shell {
+  border: 1px solid var(--line-strong) !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+:root[data-theme-style="atelier"] .search-shell:focus-within {
+  border-color: var(--accent) !important;
+}
+:root[data-theme-style="atelier"] kbd {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--muted) !important;
+}
+:root[data-theme-style="atelier"] input:focus-visible,
+:root[data-theme-style="atelier"] select:focus-visible,
+:root[data-theme-style="atelier"] textarea:focus-visible {
+  outline: 1px solid var(--line-focus) !important;
+  box-shadow: var(--focus-ring) !important;
+}
+:root[data-theme-style="atelier"] option {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+}
+/* 6. Icons & brand mark adjustments */
+:root[data-theme-style="atelier"] .brand-orbit {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--accent) !important;
+}
+:root[data-theme-style="atelier"] .resource-icon,
+:root[data-theme-style="atelier"] .result-icon {
+  background: var(--surface-soft) !important;
+  background-image: none !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--theme-accent) !important;
+}
+:root[data-theme-style="atelier"] .status-icon {
+  background: var(--surface-soft) !important;
+  background-image: none !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--ok) !important;
+}
+:root[data-theme-style="atelier"] .path-list code {
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--line-strong) !important;
+  color: var(--text) !important;
+}
+/* 7. Purge local-galaxy decoration assets completely */
+:root[data-theme-style="atelier"] .topbar::after,
+:root[data-theme-style="atelier"] .search-shell::before,
+:root[data-theme-style="atelier"] .group-tabs button.selected::before,
+:root[data-theme-style="atelier"] .primary-action::after,
+:root[data-theme-style="atelier"] .status-card::after,
+:root[data-theme-style="atelier"] .settings-menu::after,
+:root[data-theme-style="atelier"] .logs-panel::before,
+:root[data-theme-style="atelier"] .resource-panel::after,
+:root[data-theme-style="atelier"] .setting-card::after {
+  display: none !important;
+  content: none !important;
+}
+/* ==========================================
+   THEMED CONTEXT MENUS (右键小菜单适配)
+   ========================================== */
+/* 1. Atelier 系列主题自适应右键菜单 (含亮色与暗色 Atelier) */
+:root[data-theme-style="atelier"] .context-menu {
+  background: var(--surface) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-elevated, 0 12px 32px rgba(0, 0, 0, 0.2)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:root[data-theme-style="atelier"] .context-menu button {
+  color: var(--text) !important;
+  font-family: var(--font-body), Inter, "Microsoft YaHei UI", sans-serif !important;
+  border-radius: 4px !important;
+}
+:root[data-theme-style="atelier"] .context-menu button:hover:not(:disabled) {
+  background: var(--surface-soft) !important;
+  color: var(--accent) !important;
+}
+:root[data-theme-style="atelier"] .context-menu button:disabled {
+  color: var(--muted) !important;
+  opacity: 0.45 !important;
+}
+:root[data-theme-style="atelier"] .context-menu .context-separator {
+  background: var(--line) !important;
+  height: 1px !important;
+  margin: 4px 0 !important;
+}

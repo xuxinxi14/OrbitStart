@@ -1,0 +1,20 @@
+.workspace-selection .dialog-body { display: grid; gap: 12px; min-width: 0; }
+.workspace-selection .dialog-body p { margin: 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.workspace-selection-mode { display: flex; gap: 18px; border-bottom: 1px solid var(--line); }
+.workspace-selection-mode button {
+  border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+  background: transparent; padding: 6px 0; font: inherit; cursor: pointer;
+}
+.workspace-selection-mode button[aria-pressed=true] { color: var(--text); border-color: var(--accent); }
+.workspace-selection .dialog-body > input {
+  width: 100%; box-sizing: border-box; background: transparent; color: var(--text);
+  border: 1px solid var(--line); padding: 9px; border-radius: 5px; font: inherit; user-select: text;
+}
+.workspace-selection-list { max-height: min(32vh, 310px); overflow: auto; }
+.workspace-selection .dialog-body label { display: flex; flex-direction: row; gap: 9px; align-items: center; font-size: 13px; }
+.workspace-selection .dialog-body input[type=checkbox] { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.workspace-selection-list label { padding: 10px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.workspace-selection-list label span { min-width: 0; overflow-wrap: anywhere; }
+.workspace-selection-list small, .workspace-selection .modal-actions span { color: var(--muted); font-size: 12px; }
+.workspace-selection-list small { margin-left: auto; flex: none; }
+.workspace-selection .modal-actions span { margin-right: auto; }

@@ -1,0 +1,20 @@
+.focus-panel, .focus-caption, .focus-caption strong {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.focus-caption time { font: 600 20px var(--font-mono, Consolas, monospace); font-variant-numeric: tabular-nums; }
+.focus-caption small { font-variant-numeric: tabular-nums; }
+.focus-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 240px; }
+.local-tasks .focus-panel { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.local-tasks .focus-caption { margin-right: auto; }
+.local-tasks .focus-panel input { width: 82px; }
+.local-tasks .focus-caption small { color: var(--muted); }
+.local-tasks .focus-caption time { color: var(--theme-accent); }
+.orbit-scene .focus-panel { width: 260px; box-sizing: border-box; padding: 12px; gap: 6px; font-size: 13px; }
+.orbit-scene .focus-caption { width: 100%; justify-content: space-between; gap: 4px; }
+.orbit-scene .focus-title { flex: 100%; padding-inline: 6px; }
+.orbit-scene .focus-panel [role="alert"] { white-space: normal; }
+.reminder-form, .task-reminder { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); }
+.reminder-form { flex: 100%; font-size: 14px; }
+.reminder-form small, .task-reminder { font-size: 12px; }
+.task-reminder { max-width: 40%; }
+.task-reminder[data-due=true] { color: var(--warning); }

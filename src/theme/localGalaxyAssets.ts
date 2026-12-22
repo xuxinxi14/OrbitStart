@@ -30,19 +30,6 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     needsPreprocessing: false
   },
   {
-    id: "emptyIllustration",
-    fileName: "空状态插画.png",
-    src: new URL("../../design/local-galaxy/assets/backgrounds/空状态插画.png", import.meta.url).href,
-    category: "backgrounds",
-    stage: "reserved",
-    transparent: false,
-    recommendedUse: "空状态大图或关于页插画",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
     id: "nebulaOverlay",
     fileName: "星云叠加层.png",
     src: new URL("../../design/local-galaxy/assets/backgrounds/星云叠加层.png", import.meta.url).href,
@@ -134,45 +121,6 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     needsPreprocessing: true
   },
   {
-    id: "logo",
-    fileName: "OrbitStart Local Galaxy 图标.png",
-    src: new URL("../../design/local-galaxy/assets/icons/OrbitStart Local Galaxy 图标.png", import.meta.url).href,
-    category: "icons",
-    stage: "safe",
-    transparent: false,
-    recommendedUse: "应用 Logo 和关于页主视觉",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
-    id: "baseCyan",
-    fileName: "图标底座：青绿色.png",
-    src: new URL("../../design/local-galaxy/assets/icons/图标底座：青绿色.png", import.meta.url).href,
-    category: "icons",
-    stage: "reserved",
-    transparent: true,
-    recommendedUse: "资源图标底座源文件，仅用于生成派生 shell",
-    recommendedOpacity: "source",
-    recommendedBlendMode: "normal",
-    directUi: false,
-    needsPreprocessing: true
-  },
-  {
-    id: "shellTeal128",
-    fileName: "icon-shell-teal-128.png",
-    src: new URL("../../design/local-galaxy/assets/icons/icon-shell-teal-128.png", import.meta.url).href,
-    category: "icons",
-    stage: "safe",
-    transparent: true,
-    recommendedUse: "资源卡片 icon shell 高分辨率版本",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
     id: "shellTeal64",
     fileName: "icon-shell-teal-64.png",
     src: new URL("../../design/local-galaxy/assets/icons/icon-shell-teal-64.png", import.meta.url).href,
@@ -180,32 +128,6 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     stage: "safe",
     transparent: true,
     recommendedUse: "44px 左右资源卡片 icon shell",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
-    id: "basePurple",
-    fileName: "图标底座：紫蓝色.png",
-    src: new URL("../../design/local-galaxy/assets/icons/图标底座：紫蓝色.png", import.meta.url).href,
-    category: "icons",
-    stage: "reserved",
-    transparent: true,
-    recommendedUse: "资源图标底座源文件，仅用于生成派生 shell",
-    recommendedOpacity: "source",
-    recommendedBlendMode: "normal",
-    directUi: false,
-    needsPreprocessing: true
-  },
-  {
-    id: "shellViolet128",
-    fileName: "icon-shell-violet-128.png",
-    src: new URL("../../design/local-galaxy/assets/icons/icon-shell-violet-128.png", import.meta.url).href,
-    category: "icons",
-    stage: "safe",
-    transparent: true,
-    recommendedUse: "资源卡片 icon shell 高分辨率版本",
     recommendedOpacity: "1",
     recommendedBlendMode: "normal",
     directUi: true,
@@ -225,32 +147,6 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     needsPreprocessing: false
   },
   {
-    id: "favoriteStar",
-    fileName: "收藏星标素材.png",
-    src: new URL("../../design/local-galaxy/assets/icons/收藏星标素材.png", import.meta.url).href,
-    category: "icons",
-    stage: "reserved",
-    transparent: true,
-    recommendedUse: "收藏状态源文件，仅用于生成派生 favorite icon",
-    recommendedOpacity: "source",
-    recommendedBlendMode: "normal",
-    directUi: false,
-    needsPreprocessing: true
-  },
-  {
-    id: "favoriteStar16",
-    fileName: "favorite-star-16.png",
-    src: new URL("../../design/local-galaxy/assets/icons/favorite-star-16.png", import.meta.url).href,
-    category: "icons",
-    stage: "safe",
-    transparent: true,
-    recommendedUse: "favorite=true 小型按钮状态",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
     id: "favoriteStar20",
     fileName: "favorite-star-20.png",
     src: new URL("../../design/local-galaxy/assets/icons/favorite-star-20.png", import.meta.url).href,
@@ -258,19 +154,6 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     stage: "safe",
     transparent: true,
     recommendedUse: "favorite=true 资源卡片收藏状态",
-    recommendedOpacity: "1",
-    recommendedBlendMode: "normal",
-    directUi: true,
-    needsPreprocessing: false
-  },
-  {
-    id: "favoriteStar24",
-    fileName: "favorite-star-24.png",
-    src: new URL("../../design/local-galaxy/assets/icons/favorite-star-24.png", import.meta.url).href,
-    category: "icons",
-    stage: "safe",
-    transparent: true,
-    recommendedUse: "favorite=true 高分辨率收藏状态",
     recommendedOpacity: "1",
     recommendedBlendMode: "normal",
     directUi: true,
@@ -392,40 +275,13 @@ export const localGalaxyAssetList: LocalGalaxyAsset[] = [
     recommendedBlendMode: "screen",
     directUi: true,
     needsPreprocessing: true
-  },
-  {
-    id: "thinPanelFrame",
-    fileName: "通用面板细边框.png",
-    src: new URL("../../design/local-galaxy/assets/frames/通用面板细边框.png", import.meta.url).href,
-    category: "frames",
-    stage: "reserved",
-    transparent: true,
-    recommendedUse: "仅用于 Asset Lab 对比，不作为主面板边框",
-    recommendedOpacity: "0.55-0.90",
-    recommendedBlendMode: "normal",
-    directUi: false,
-    needsPreprocessing: true
-  },
-  {
-    id: "horizontalBadge",
-    fileName: "横向徽章.png",
-    src: new URL("../../design/local-galaxy/assets/icons/横向徽章.png", import.meta.url).href,
-    category: "icons",
-    stage: "ornament",
-    transparent: true,
-    recommendedUse: "横向徽章或精选插件卡片",
-    recommendedOpacity: "0.70-1",
-    recommendedBlendMode: "normal",
-    directUi: false,
-    needsPreprocessing: true
   }
 ];
 
 export const localGalaxyAssets = {
   backgrounds: {
     main: localGalaxyAssetList.find((asset) => asset.id === "mainBackground")!,
-    nebula: localGalaxyAssetList.find((asset) => asset.id === "nebulaOverlay")!,
-    emptyIllustration: localGalaxyAssetList.find((asset) => asset.id === "emptyIllustration")!
+    nebula: localGalaxyAssetList.find((asset) => asset.id === "nebulaOverlay")!
   },
   effects: {
     topFlow: localGalaxyAssetList.find((asset) => asset.id === "topFlow")!,
@@ -436,18 +292,9 @@ export const localGalaxyAssets = {
     activeTabGlow: localGalaxyAssetList.find((asset) => asset.id === "activeTabGlow")!
   },
   icons: {
-    logo: localGalaxyAssetList.find((asset) => asset.id === "logo")!,
-    baseCyan: localGalaxyAssetList.find((asset) => asset.id === "baseCyan")!,
-    basePurple: localGalaxyAssetList.find((asset) => asset.id === "basePurple")!,
-    shellTeal128: localGalaxyAssetList.find((asset) => asset.id === "shellTeal128")!,
     shellTeal64: localGalaxyAssetList.find((asset) => asset.id === "shellTeal64")!,
-    shellViolet128: localGalaxyAssetList.find((asset) => asset.id === "shellViolet128")!,
     shellViolet64: localGalaxyAssetList.find((asset) => asset.id === "shellViolet64")!,
-    favoriteStar: localGalaxyAssetList.find((asset) => asset.id === "favoriteStar")!,
-    favoriteStar16: localGalaxyAssetList.find((asset) => asset.id === "favoriteStar16")!,
-    favoriteStar20: localGalaxyAssetList.find((asset) => asset.id === "favoriteStar20")!,
-    favoriteStar24: localGalaxyAssetList.find((asset) => asset.id === "favoriteStar24")!,
-    horizontalBadge: localGalaxyAssetList.find((asset) => asset.id === "horizontalBadge")!
+    favoriteStar20: localGalaxyAssetList.find((asset) => asset.id === "favoriteStar20")!
   },
   textures: {
     stars: localGalaxyAssetList.find((asset) => asset.id === "starTexture")!,
@@ -462,8 +309,7 @@ export const localGalaxyAssets = {
     scanOrbit: localGalaxyAssetList.find((asset) => asset.id === "scanOrbit")!
   },
   frames: {
-    corner: localGalaxyAssetList.find((asset) => asset.id === "panelCorner")!,
-    thinPanel: localGalaxyAssetList.find((asset) => asset.id === "thinPanelFrame")!
+    corner: localGalaxyAssetList.find((asset) => asset.id === "panelCorner")!
   }
 } as const;
 

@@ -9,7 +9,20 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-pub const PORTABLE_DATA_DIRECTORY_NAME: &str = "OrbitStart.Data";
+pub const PRODUCT_DIR: &str = if cfg!(feature = "studio") {
+    "OrbitStartStudio"
+} else if cfg!(feature = "preview") {
+    "OrbitStartPreview"
+} else {
+    "OrbitStart"
+};
+pub const PORTABLE_DATA_DIRECTORY_NAME: &str = if cfg!(feature = "studio") {
+    "OrbitStartStudio.Data"
+} else if cfg!(feature = "preview") {
+    "OrbitStartPreview.Data"
+} else {
+    "OrbitStart.Data"
+};
 const PORTABLE_FLAG_NAME: &str = "portable.flag";
 const PORTABLE_SUBDIRECTORIES: [&str; 4] = ["resources", "plugins", "themes", "backups"];
 
@@ -48,7 +61,7 @@ pub fn resolve_data_directory(
 
     DataDirectory {
         mode: DataDirectoryMode::Standard,
-        path: standard_root.join("OrbitStart"),
+        path: standard_root.join(PRODUCT_DIR),
     }
 }
 

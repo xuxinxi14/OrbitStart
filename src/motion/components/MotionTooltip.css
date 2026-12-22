@@ -1,11 +1,11 @@
 .orbit-motion-tooltip {
   position: fixed;
-  z-index: 20000;
+  z-index: 100500;
   max-width: min(240px, calc(100vw - 24px));
   padding: 6px 9px;
   border: 1px solid color-mix(in srgb, var(--line-strong, #ffffff) 65%, transparent);
   border-radius: 7px;
-  background: color-mix(in srgb, var(--surface-strong, #111827) 94%, transparent);
+  background: color-mix(in srgb, var(--surface-strong, #111827) 98%, transparent);
   box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
   color: var(--text, #f7fbff);
   font-size: 11px;
@@ -14,8 +14,6 @@
   text-align: center;
   white-space: normal;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 
 .orbit-motion-tooltip[data-placement="bottom"] {

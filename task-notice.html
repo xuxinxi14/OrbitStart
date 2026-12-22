@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OrbitStart 提醒</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      body { margin: 0; padding: 14px 18px; background: Canvas; color: CanvasText; border-left: 3px solid #507fc9; box-sizing: border-box; height: 100vh; user-select: none; }
+      header, footer { display: flex; align-items: center; justify-content: space-between; }
+      header { opacity: .72; font-size: 12px; }
+      strong { display: block; margin: 9px 0 12px; font-size: 16px; }
+      button { padding: 5px 12px; border: 1px solid GrayText; border-radius: 4px; cursor: pointer; font: inherit; background: transparent; }
+      button:hover { background: ButtonFace; }
+      #open { background: #215ec6; border-color: #215ec6; color: white; }
+    </style>
+  </head>
+  <body>
+    <header>OrbitStart <time></time></header>
+    <strong role="status">任务与专注</strong>
+    <footer><button id="open">查看任务与专注</button><button id="dismiss">关闭</button></footer>
+    <script type="module" src="/src/features/tasks/notice.ts"></script>
+  </body>
+</html>

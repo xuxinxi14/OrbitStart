@@ -98,11 +98,27 @@ test.describe("Workspaces browser regression coverage", () => {
     await page.goto("/");
     await expect(page.locator(".app-shell")).toBeVisible();
 
-    // The browser fixture enables only Workspaces, so this is the stable second rail entry.
-    const railButtons = page.locator("nav.rail .rail-button");
-    await expect(railButtons).toHaveCount(4);
-    await railButtons.nth(1).click();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "工作区", exact: true }).click();
     await expect(page.locator(".workspace-panel")).toBeVisible();
+  });
+
+  test("links a task to a workspace and keeps it when the workspace disappears", async ({ page }) => {
+    await page.locator(".workspace-card").getByText("任务清单").click();
+    await expect(page.getByLabel("按工作区筛选")).toHaveValue("e2e-workspace");
+    await expect(page.getByLabel("任务所属工作区")).toHaveValue("e2e-workspace");
+    await page.getByLabel("任务标题").fill("启动前检查");
+    await page.getByRole("button", { name: "添加任务" }).click();
+    await expect(page.locator(".task-launch")).toHaveText("Browser Workspace");
+    await page.evaluate(key => localStorage.removeItem(key), STORAGE_KEYS.workspaces);
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await nav.getByRole("button", { name: "工作台" }).click();
+    await nav.getByRole("button", { name: "任务清单" }).click();
+    await expect(page.locator(".task-unavailable")).toBeVisible();
+    await page.getByLabel("编辑任务 启动前检查").click();
+    await page.getByLabel("任务所属工作区").selectOption("");
+    await page.getByText("保存修改").click();
+    await expect(page.locator(".task-unavailable")).toHaveCount(0);
+    await expect(page.getByText("启动前检查")).toBeVisible();
   });
 
   test("opens a saved workspace and persists an editor change without native IPC", async ({ page }) => {

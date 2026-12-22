@@ -1,6 +1,6 @@
 [package]
 name = "orbitstart"
-version = "0.9.2"
+version = "1.0.0"
 default-run = "orbitstart"
 description = "OrbitStart plugin-driven Windows launcher"
 authors = ["OrbitStart contributors"]
@@ -23,9 +23,25 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 
+[target.'cfg(windows)'.dependencies]
+png = "0.17"
+windows-core = "0.61.2"
+windows = { version = "0.61.3", features = [
+  "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Storage_FileSystem", "Win32_System_WinRT", "Media_Control", "Foundation",
+  "Graphics_Imaging", "Storage_Streams",
+  "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
+  "Win32_System_DataExchange", "Win32_System_Environment", "Win32_System_Memory", "Win32_System_Ole",
+  "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Power",
+  "Win32_System_RemoteDesktop", "Win32_System_SystemServices",
+  "Win32_System_Diagnostics_ToolHelp", "Win32_System_Performance", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"
+] }
+
 [features]
 default = []
 # Required for a standalone production executable. Without it, Tauri treats the
 # binary as a development build and loads `build.devUrl` instead of bundled assets.
 custom-protocol = ["tauri/custom-protocol"]
 lite = []
+preview = []
+studio = ["preview"]

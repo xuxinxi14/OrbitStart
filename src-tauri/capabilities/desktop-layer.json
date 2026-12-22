@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-layer",
+  "description": "Listen for updates in the shared desktop widget window.",
+  "windows": ["desktop-layer-*", "desktop-bar-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

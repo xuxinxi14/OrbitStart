@@ -22,6 +22,12 @@ type ActiveTooltipOwner = {
 };
 
 let activeTooltipOwner: ActiveTooltipOwner | null = null;
+let lastPointerTooltipClosedAt = 0;
+let lastPointerTooltipId: string | null = null;
+
+const TOOLTIP_WARMUP_WINDOW_MS = 300;
+const TOOLTIP_WARMUP_DELAY_MS = 40;
+const TOOLTIP_HOVER_DELAY_MS = 240;
 
 export interface MotionTooltipProps {
   children: ReactElement<Record<string, unknown>>;
@@ -52,8 +58,12 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
   });
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const revealRafRef = useRef<number | null>(null);
   const openRef = useRef(false);
   const mountedRef = useRef(false);
+  const openedByPointerRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const pointerDownResetTimerRef = useRef<number | null>(null);
   const closeTooltipRef = useRef<(immediate?: boolean) => void>(() => undefined);
   const ownerCloseRef = useRef((immediate?: boolean) => closeTooltipRef.current(immediate));
   const triggerElementRef = useRef<HTMLElement | null>(null);
@@ -62,8 +72,10 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
   const clearTimers = () => {
     if (openTimerRef.current !== null) window.clearTimeout(openTimerRef.current);
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    if (revealRafRef.current !== null) window.cancelAnimationFrame(revealRafRef.current);
     openTimerRef.current = null;
     closeTimerRef.current = null;
+    revealRafRef.current = null;
   };
 
   const releaseOwnership = () => {
@@ -73,9 +85,16 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
   const closeTooltip = (immediate = false) => {
     clearTimers();
     const wasOpen = openRef.current;
+    const wasPointerOpened = openedByPointerRef.current;
     openRef.current = false;
+    openedByPointerRef.current = false;
     setOpen(false);
     releaseOwnership();
+
+    if (wasOpen && wasPointerOpened) {
+      lastPointerTooltipClosedAt = Date.now();
+      lastPointerTooltipId = id;
+    }
 
     if (!mountedRef.current) return;
     const exitDuration =
@@ -105,6 +124,10 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
   useEffect(() => {
     return () => {
       clearTimers();
+      if (pointerDownResetTimerRef.current !== null) {
+        window.clearTimeout(pointerDownResetTimerRef.current);
+        pointerDownResetTimerRef.current = null;
+      }
       releaseOwnership();
     };
   }, [id]);
@@ -172,21 +195,46 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
     };
   }, [mounted, placement]);
 
-  const scheduleOpen = (element: HTMLElement, immediate = false) => {
+  const scheduleOpen = (
+    element: HTMLElement,
+    options: { immediate?: boolean; byPointer?: boolean } = {}
+  ) => {
+    const { immediate = false, byPointer = true } = options;
     clearTimers();
     triggerElementRef.current = element;
-    measure(element);
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      setMounted(true);
-    }
-    const delay = immediate || effectiveMode === "off" ? 0 : 240;
+    const isWarmSwitch =
+      byPointer &&
+      !immediate &&
+      lastPointerTooltipId !== null &&
+      lastPointerTooltipId !== id &&
+      Date.now() - lastPointerTooltipClosedAt < TOOLTIP_WARMUP_WINDOW_MS;
+    const delay =
+      immediate || effectiveMode === "off"
+        ? 0
+        : isWarmSwitch
+          ? TOOLTIP_WARMUP_DELAY_MS
+          : TOOLTIP_HOVER_DELAY_MS;
     const show = () => {
       openTimerRef.current = null;
       if (activeTooltipOwner?.id !== id) activeTooltipOwner?.close(true);
       activeTooltipOwner = { id, close: ownerCloseRef.current };
-      openRef.current = true;
-      setOpen(true);
+      openedByPointerRef.current = byPointer;
+      const wasMounted = mountedRef.current;
+      measure(element);
+      if (!wasMounted) {
+        mountedRef.current = true;
+        setMounted(true);
+      }
+      if (effectiveMode === "off" || wasMounted || immediate) {
+        openRef.current = true;
+        setOpen(true);
+      } else {
+        revealRafRef.current = window.requestAnimationFrame(() => {
+          revealRafRef.current = null;
+          openRef.current = true;
+          setOpen(true);
+        });
+      }
     };
     if (delay === 0) show();
     else openTimerRef.current = window.setTimeout(show, delay);
@@ -197,6 +245,7 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
   };
 
   const childProps = children.props as {
+    onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
     onPointerEnter?: (event: PointerEvent<HTMLElement>) => void;
     onPointerLeave?: (event: PointerEvent<HTMLElement>) => void;
     onFocus?: (event: FocusEvent<HTMLElement>) => void;
@@ -206,9 +255,21 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
 
   const trigger = cloneElement(children, {
     "aria-describedby": open ? id : childProps["aria-describedby"],
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      childProps.onPointerDown?.(event);
+      pointerDownRef.current = true;
+      if (pointerDownResetTimerRef.current !== null) {
+        window.clearTimeout(pointerDownResetTimerRef.current);
+      }
+      pointerDownResetTimerRef.current = window.setTimeout(() => {
+        pointerDownResetTimerRef.current = null;
+        pointerDownRef.current = false;
+      }, 0);
+      closeTooltip(true);
+    },
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       childProps.onPointerEnter?.(event);
-      scheduleOpen(event.currentTarget);
+      scheduleOpen(event.currentTarget, { immediate: false, byPointer: true });
     },
     onPointerLeave: (event: PointerEvent<HTMLElement>) => {
       childProps.onPointerLeave?.(event);
@@ -216,7 +277,8 @@ export function MotionTooltip({ children, label, placement = "bottom" }: MotionT
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       childProps.onFocus?.(event);
-      scheduleOpen(event.currentTarget, true);
+      if (pointerDownRef.current) return;
+      scheduleOpen(event.currentTarget, { immediate: true, byPointer: false });
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
       childProps.onBlur?.(event);

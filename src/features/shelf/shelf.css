@@ -1,0 +1,16 @@
+.shelf-view.surface-panel { display: block; padding: 16px 20px; color: var(--text); font-size: 14px; min-width: 0; }
+.shelf-view .shelf-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.shelf-view .shelf-tools :is(span,button:nth-child(2)[aria-pressed]) { margin-right: auto; }
+.shelf-view :is(select,input,textarea) { color: var(--text); background: var(--field); border: 1px solid var(--line-strong); padding: 8px; border-radius: 5px; font: inherit; max-width: 100%; }
+.shelf-view option { background: var(--bg); }
+.shelf-view textarea { display: block; resize: vertical; width: 100%; margin: 10px 0 18px; }
+.shelf-view :is(span,p,.shelf-body div) { color: var(--muted); line-height: 1.6; }
+.shelf-view [role=alert] { color: var(--danger); }
+.shelf-view button:not(.primary-action) { border: 0; background: transparent; padding: 6px 8px; border-radius: 4px; font: inherit; color: var(--soft); }
+.shelf-view button:not(.primary-action):is(:hover,[aria-pressed=true]) { color: var(--theme-accent); background: var(--surface-soft); }
+.shelf-view article { display: flex; gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.shelf-view article:first-of-type { margin-top: 14px; }
+.shelf-view article[data-selected=true] { background: var(--surface-soft); box-shadow: inset 2px 0 var(--theme-accent); padding-left: 8px; }
+.shelf-view article .shelf-tools { max-width: 50%; justify-content: flex-end; }
+.shelf-view .shelf-body { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.shelf-view .shelf-body div { white-space: pre-wrap; max-height: 130px; overflow: auto; }

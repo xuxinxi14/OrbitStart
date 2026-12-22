@@ -66,6 +66,7 @@ export interface WorkspacePluginHost {
 }
 
 export interface WorkspacesProps {
+  onOpenTasks: (workspaceId: string) => void;
   pluginHost?: WorkspacePluginHost | null;
   items: OrbitItem[];
 }
@@ -78,6 +79,7 @@ export interface WorkspaceLaunchLog {
   durationMs: number;
   totalSteps: number;
   successSteps: number;
+  reusedSteps?: number;
   failedSteps: number;
   errors?: Array<{
     stepTitle: string;

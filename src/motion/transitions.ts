@@ -17,6 +17,7 @@ export type MotionTransitionName =
   | "dialog"
   | "context"
   | "exit"
+  | "backdropExit"
   | "stepExit"
   | "drawerExit"
   | "contextExit";
@@ -31,6 +32,7 @@ const standardDurations: Record<MotionTransitionName, number> = {
   dialog: 0.18,
   context: 0.1,
   exit: 0.12,
+  backdropExit: 0.1,
   stepExit: 0.1,
   drawerExit: 0.14,
   contextExit: 0.07
@@ -46,6 +48,7 @@ const minimalDurations: Record<MotionTransitionName, number> = {
   dialog: 0.1,
   context: 0.07,
   exit: 0.08,
+  backdropExit: 0.07,
   stepExit: 0.08,
   drawerExit: 0.1,
   contextExit: 0.06
@@ -56,11 +59,32 @@ export function motionDuration(name: MotionTransitionName, mode: MotionMode): nu
   return (mode === "minimal" ? minimalDurations : standardDurations)[name];
 }
 
+function defaultEasingFor(name: MotionTransitionName): keyof typeof motionEasings {
+  if (
+    name === "exit" ||
+    name === "backdropExit" ||
+    name === "stepExit" ||
+    name === "drawerExit" ||
+    name === "contextExit"
+  ) {
+    return "exit";
+  }
+  if (
+    name === "panel" ||
+    name === "emphasis" ||
+    name === "overlay" ||
+    name === "dialog" ||
+    name === "context"
+  ) {
+    return "enter";
+  }
+  return "standard";
+}
+
 export function createMotionTransition(
   name: MotionTransitionName,
   mode: MotionMode,
-  easing: keyof typeof motionEasings =
-    name === "exit" || name === "stepExit" || name === "drawerExit" || name === "contextExit" ? "exit" : "standard"
+  easing: keyof typeof motionEasings = defaultEasingFor(name)
 ): Transition {
   return {
     duration: motionDuration(name, mode),
@@ -82,6 +106,7 @@ export const motionTransitions = {
   dialog: createMotionTransition("dialog", "standard", "enter"),
   context: createMotionTransition("context", "standard", "enter"),
   exit: createMotionTransition("exit", "standard", "exit"),
+  backdropExit: createMotionTransition("backdropExit", "standard", "exit"),
   stepExit: createMotionTransition("stepExit", "standard", "exit"),
   drawerExit: createMotionTransition("drawerExit", "standard", "exit"),
   contextExit: createMotionTransition("contextExit", "standard", "exit")

@@ -14,7 +14,7 @@ const resizeEdgeDirections: Record<ResizeEdge, ResizeDirection> = {
   "bottom-right": "SouthEast"
 };
 
-export function WindowResizeEdges() {
+export function WindowResizeEdges({ disabled = false }: { disabled?: boolean }) {
   const edges = Object.keys(resizeEdgeDirections) as ResizeEdge[];
   const activeDrag = useRef<{
     edge: ResizeEdge;
@@ -22,6 +22,17 @@ export function WindowResizeEdges() {
     startY: number;
     pointerId: number;
   } | null>(null);
+
+  if (disabled) return null;
+
+  const clearDrag = (target: HTMLSpanElement, pointerId: number) => {
+    if (activeDrag.current && activeDrag.current.pointerId === pointerId) {
+      if (target.hasPointerCapture(pointerId)) {
+        target.releasePointerCapture(pointerId);
+      }
+      activeDrag.current = null;
+    }
+  };
 
   return (
     <div className="window-resize-edges" aria-hidden="true">
@@ -47,16 +58,17 @@ export function WindowResizeEdges() {
             const dy = event.clientY - activeDrag.current.startY;
             if (Math.hypot(dx, dy) > 3) {
               const currentEdge = activeDrag.current.edge;
-              event.currentTarget.releasePointerCapture(event.pointerId);
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }
               activeDrag.current = null;
               startWindowResize(resizeEdgeDirections[currentEdge]);
             }
           }}
-          onPointerUp={(event) => {
-            if (activeDrag.current && activeDrag.current.pointerId === event.pointerId) {
-              event.currentTarget.releasePointerCapture(event.pointerId);
-              activeDrag.current = null;
-            }
+          onPointerUp={(event) => clearDrag(event.currentTarget, event.pointerId)}
+          onPointerCancel={(event) => clearDrag(event.currentTarget, event.pointerId)}
+          onLostPointerCapture={() => {
+            activeDrag.current = null;
           }}
           onDoubleClick={(event) => {
             event.preventDefault();

@@ -8,6 +8,35 @@ let workspaceClaimPending = false;
 const WORKSPACE_LAUNCH_LEASE_MS = 8000;
 const WORKSPACE_LAUNCH_LOCK_NAME = "orbitstart:workspaces:active-launch";
 const WORKSPACE_COMMAND_TIMEOUT_MS = 6 * 60 * 60 * 1000;
+let disposeRetry = null;
+
+function clearRetry() {
+  disposeRetry?.();
+  disposeRetry = null;
+}
+
+// Only the running worker owns the retry plan. Persisted history cannot replay a launch.
+function offerRetry(ctx, workspace, launchId, steps, completed) {
+  const ids = steps.map(step => step.id);
+  if (ids.some(id => typeof id !== "string" || !id) || new Set(ids).size !== ids.length) return false;
+  const retry = {
+    launchId, ids, completed: new Set(completed),
+    types: steps.map(step => step.type)
+  };
+  try {
+    disposeRetry = ctx.commands.registerCommand({
+      id: "retry-" + launchId,
+      title: "继续未完成的工作区步骤",
+      subtitle: workspace.name,
+      timeoutMs: WORKSPACE_COMMAND_TIMEOUT_MS,
+      run: () => runWorkspace(ctx, workspace.id, retry)
+    });
+    return true;
+  } catch {
+    // An exhausted command budget must not turn a finished launch into an interrupted one.
+    return false;
+  }
+}
 const workspaceRuntimeId =
   globalThis.crypto?.randomUUID?.() ||
   `runtime-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -72,10 +101,12 @@ async function waitForCondition(ctx, cond, cancellation) {
         const ms = parseInt(val) || 0;
         await delay(ms, cancellation);
         return true;
-      } else if (type === "process") {
-        met = await ctx.launcher.checkProcessRunning(val);
+      } else if (type === "process" || type === "process_start" || type === "process_stop") {
+        const running = await ctx.launcher.checkProcessRunning(val);
+        met = type === "process_stop" ? running === false : running === true;
       } else if (type === "port") {
-        met = await ctx.launcher.checkPortOpen(val);
+        const address = String(val).trim();
+        met = await ctx.launcher.checkPortOpen(/^\d+$/.test(address) ? "127.0.0.1:" + address : address);
       } else if (type === "path") {
         met = await ctx.launcher.checkPathExists(val);
       } else if (type === "url") {
@@ -114,7 +145,7 @@ async function restoreWindowPositionBackground(ctx, title, windowLayout, cancell
   }
 }
 
-async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
+async function runWorkspaceInternal(ctx, workspaceId, cancellation, retry) {
   const startTime = Date.now();
   let heartbeatTimer = null;
   let launchSettled = false;
@@ -155,8 +186,11 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
   
   try {
     assertNotCancelled(cancellation);
-    const workspaces = (await ctx.storage.get("workspaces")) || [];
+    // Current hosts fetch one workspace and its steps in the same read transaction.
+    const plan = await ctx.storage.get("launch-plan/" + workspaceId);
+    const workspaces = plan?.workspaces || (await ctx.storage.get("workspaces")) || [];
     const workspace = workspaces.find((ws) => ws.id === workspaceId);
+    if (workspace && !workspace.enabled) throw new Error("工作区已停用，请在编辑页检查并启用");
     if (!workspace) {
       ctx.ui.toast(`未找到工作区：${workspaceId}`);
       await persistLaunch({
@@ -170,16 +204,25 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
       return "error";
     }
 
-    const allSteps = (await ctx.storage.get("steps")) || [];
+    const allSteps = plan?.steps || (await ctx.storage.get("steps")) || [];
     const steps = allSteps
       .filter((step) => step.workspaceId === workspaceId && step.enabled)
       .sort((a, b) => a.order - b.order);
+    if (retry && (!workspace.enabled || retry.ids.length !== steps.length ||
+        steps.some((step, i) => step.id !== retry.ids[i] || step.type !== retry.types[i]))) {
+      throw new Error("工作区已停用或步骤结构发生变化，请先预检后重新启动");
+    }
+    const stepStatuses = Object.create(null);
+    for (const id of retry?.completed ?? []) stepStatuses[id] = true;
+    successSteps = retry?.completed.size ?? 0;
 
-    ctx.ui.toast(`正在启动工作区「${workspace.name}」...`);
+
 
     await persistLaunch({
       workspaceName: workspace.name,
       totalSteps: steps.length,
+      completedStepIds: Object.keys(stepStatuses),
+      reusedSteps: successSteps,
       status: "running"
     });
     heartbeatTimer = setInterval(() => {
@@ -203,17 +246,20 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
       })();
     }, 2000);
 
-    const stepStatuses = {};
     let currentIdx = 0;
 
     for (const step of steps) {
       assertNotCancelled(cancellation);
+      if (retry?.completed.has(step.id)) {
+        currentIdx++;
+        continue;
+      }
       if (step.dependsOn && step.dependsOn.length > 0) {
         const met = step.dependsOn.every((depId) => stepStatuses[depId] === true);
         if (!met) {
           stepStatuses[step.id] = "skipped";
           failedSteps++;
-          errors.push({ stepTitle: step.title, errorMsg: "依赖步骤未满足，跳过步骤" });
+          errors.push({ stepId: step.id, stepTitle: step.title, errorMsg: "依赖步骤未满足，跳过步骤" });
           ctx.ui.toast(`依赖未满足，跳过步骤「${step.title}」`);
           currentIdx++;
           continue;
@@ -240,7 +286,7 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
         if (!ok) {
           stepStatuses[step.id] = false;
           failedSteps++;
-          errors.push({ stepTitle: step.title, errorMsg: `等待条件超时: ${cond.type} -> ${cond.value}` });
+          errors.push({ stepId: step.id, stepTitle: step.title, errorMsg: `等待条件超时: ${cond.type} -> ${cond.value}` });
           ctx.ui.toast(`等待超时：${step.title}`);
           if (step.failurePolicy === "stop") {
             ctx.ui.toast(`启动中止：步骤「${step.title}」等待超时。`);
@@ -289,7 +335,7 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
             success = true;
           }
         } catch (err) {
-          errors.push({ stepTitle: step.title, errorMsg: String(err) });
+          errors.push({ stepId: step.id, stepTitle: step.title, errorMsg: String(err) });
         }
       }
 
@@ -302,10 +348,10 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
       } else {
         stepStatuses[step.id] = false;
         failedSteps++;
-        if (errors.filter((e) => e.stepTitle === step.title).length === 0) {
-          errors.push({ stepTitle: step.title, errorMsg: "启动失败" });
+        if (!errors.some(e => e.stepId === step.id)) {
+          errors.push({ stepId: step.id, stepTitle: step.title, errorMsg: "启动失败" });
         }
-        ctx.ui.toast(`启动失败：${step.title}`);
+
         if (step.failurePolicy === "stop") {
           ctx.ui.toast(`启动被中止：步骤「${step.title}」执行失败。`);
           break;
@@ -314,17 +360,14 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
       currentIdx++;
     }
 
-    const updatedWorkspaces = workspaces.map((ws) => {
-      if (ws.id === workspaceId) {
-        return {
-          ...ws,
-          launchCount: (ws.launchCount || 0) + 1,
-          lastLaunchedAt: new Date().toISOString(),
-        };
-      }
-      return ws;
-    });
-    await ctx.storage.set("workspaces", updatedWorkspaces);
+    assertNotCancelled(cancellation);
+    if (plan) {
+      await ctx.storage.set("record-launch", workspaceId);
+    } else {
+      const currentWorkspaces = (await ctx.storage.get("workspaces")) || [];
+      await ctx.storage.set("workspaces", currentWorkspaces.map((ws) =>
+        ws.id === workspaceId ? { ...ws, launchCount: (ws.launchCount || 0) + 1, lastLaunchedAt: new Date().toISOString() } : ws));
+    }
 
     const durationMs = Date.now() - startTime;
     const log = {
@@ -334,6 +377,7 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
       launchedAt: new Date().toISOString(),
       totalSteps: steps.length,
       successSteps,
+      reusedSteps: retry?.completed.size ?? 0,
       failedSteps,
       durationMs,
       status: failedSteps === 0 ? "success" : (successSteps > 0 ? "partial" : "failed"),
@@ -344,11 +388,20 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
     await ctx.storage.set("logs", [log, ...existingLogs].slice(0, 100));
 
     const launchSucceeded = failedSteps === 0;
+    const completed = Object.keys(stepStatuses).filter(id => stepStatuses[id] === true);
+    const retryable = !launchSucceeded && offerRetry(ctx, workspace, cancellation.launchId, steps, completed);
     await persistLaunch({
       currentStepIndex: steps.length,
       currentStepId: null,
       currentStepTitle: launchSucceeded ? "启动完成" : "启动完成，部分步骤失败",
-      completedStepIds: Object.keys(stepStatuses).filter((stepId) => stepStatuses[stepId] === true),
+      completedStepIds: completed,
+      retryable,
+      retryHasScripts: retryable && steps.some(step => step.type === "script" && stepStatuses[step.id] !== true),
+      failures: errors.slice(0, 8).map(error => ({
+        itemId: steps.find(s => s.id === error.stepId && s.type !== "script" && !s.arguments && !s.workingDirectory)?.itemId,
+        title: String(error.stepTitle || "未命名步骤").slice(0, 120),
+        message: String(error.errorMsg).slice(0, 360)
+      })),
       failedStepCount: failedSteps,
       status: "done",
       result: launchSucceeded ? "success" : "error",
@@ -358,7 +411,7 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
         : errors[0]?.errorMsg || "一个或多个启动步骤失败"
     });
 
-    ctx.ui.toast(`工作区「${workspace.name}」启动完成！`);
+
     return launchSucceeded ? "success" : "error";
   } catch (error) {
     const ownershipLost =
@@ -393,7 +446,7 @@ async function runWorkspaceInternal(ctx, workspaceId, cancellation) {
   }
 }
 
-async function runWorkspace(ctx, workspaceId) {
+async function runWorkspace(ctx, workspaceId, retry = null) {
   if (activeWorkspaceLaunch || workspaceClaimPending) {
     const message =
       activeWorkspaceLaunchId === workspaceId
@@ -408,6 +461,11 @@ async function runWorkspace(ctx, workspaceId) {
   try {
     const lockResult = await requestWorkspaceLaunchLock(async () => {
       const storedLaunch = await ctx.storage.get("active_launch");
+      if (retry && (storedLaunch?.launchId !== retry.launchId ||
+          storedLaunch?.ownerRuntimeId !== workspaceRuntimeId || storedLaunch?.workspaceId !== workspaceId ||
+          storedLaunch?.status !== "done" || storedLaunch?.result !== "error" || !storedLaunch?.retryable)) {
+        throw new Error("该启动记录已失效，请重新打开工作区");
+      }
       if (
         storedLaunch?.status === "running" &&
         Date.now() -
@@ -422,6 +480,7 @@ async function runWorkspace(ctx, workspaceId) {
         throw new Error(message);
       }
 
+      clearRetry();
       const launchId =
         globalThis.crypto?.randomUUID?.() ||
         `launch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -459,7 +518,7 @@ async function runWorkspace(ctx, workspaceId) {
       }
 
       activeWorkspaceCancellation = cancellation;
-      const launch = runWorkspaceInternal(ctx, workspaceId, cancellation);
+      const launch = runWorkspaceInternal(ctx, workspaceId, cancellation, retry);
       activeWorkspaceLaunch = launch;
       try {
         return await launch;
@@ -591,7 +650,7 @@ class WorkspacesPlugin {
       keywords: ["reload", "refresh", "sync", "同步"],
       run: async () => {
         await registerWorkspaceCommands(ctx);
-        ctx.ui.toast("工作区启动命令已同步");
+
       },
     });
 
@@ -654,6 +713,7 @@ class WorkspacesPlugin {
   }
 
   deactivate() {
+    clearRetry();
     if (this.recoveryTimer !== null) {
       clearInterval(this.recoveryTimer);
       this.recoveryTimer = null;
