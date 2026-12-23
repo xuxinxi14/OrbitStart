@@ -552,6 +552,120 @@
   color: rgb(var(--d0-text-rgb, 248, 250, 252));
 }
 
+/* ---------- Floating Orb Menu, Context Menu & Toast (high contrast on ANY wallpaper & theme) ---------- */
+:root[data-theme-tone] .d0-orb-hover-pill,
+:root[data-theme-tone] .d0-toast {
+  background: rgba(var(--d0-surface-rgb, 11, 17, 30), 0.94);
+  border-color: var(--d0-subtle-border);
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+  box-shadow: 0 10px 26px rgba(var(--d0-shadow-rgb, 0, 0, 0), var(--d0-shadow-strength, 0.42));
+}
+
+:root[data-theme-tone] .d0-orb-menu,
+:root[data-theme-tone] .d0-context-menu {
+  background: rgba(var(--d0-surface-rgb, 11, 17, 30), 0.95);
+  border-color: var(--d0-subtle-border);
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+  box-shadow:
+    0 20px 48px rgba(var(--d0-shadow-rgb, 0, 0, 0), var(--d0-shadow-strength, 0.48)),
+    inset 0 1px 0 var(--d0-inner-highlight);
+}
+
+:root[data-theme-tone] .d0-orb-menu-head {
+  border-bottom-color: var(--d0-subtle-border);
+}
+
+:root[data-theme-tone] .d0-orb-section-foot {
+  border-top-color: var(--d0-subtle-border);
+}
+
+:root[data-theme-tone] .d0-orb-menu-title strong {
+  color: rgb(var(--d0-text-rgb, 248, 250, 252));
+}
+
+:root[data-theme-tone] .d0-orb-menu-sub,
+:root[data-theme-tone] .d0-orb-section-label,
+:root[data-theme-tone] .d0-orb-size-row,
+:root[data-theme-tone] .d0-orb-item-hint,
+:root[data-theme-tone] .d0-context-menu-sizes {
+  color: rgb(var(--d0-muted-rgb, 148, 163, 184));
+}
+
+:root[data-theme-tone] .d0-orb-wp-pill {
+  background: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.16);
+  border-color: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.4);
+  color: rgb(var(--d0-accent-rgb, 56, 189, 248));
+}
+
+:root[data-theme-tone="dark"] .d0-orb-wp-pill {
+  color: color-mix(in srgb, rgb(var(--d0-accent-rgb, 56, 189, 248)) 74%, #ffffff);
+}
+
+:root[data-theme-tone] .d0-orb-item,
+:root[data-theme-tone] .d0-orb-grid-actions button,
+:root[data-theme-tone] .d0-orb-size-pills button,
+:root[data-theme-tone] .d0-context-menu button {
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+  background: var(--d0-subtle-fill);
+  border-color: var(--d0-subtle-border);
+}
+
+:root[data-theme-tone] .d0-context-menu button {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-theme-tone] .d0-orb-item:hover:not(:disabled),
+:root[data-theme-tone] .d0-orb-grid-actions button:hover:not(:disabled),
+:root[data-theme-tone] .d0-orb-size-pills button:hover:not(:disabled),
+:root[data-theme-tone] .d0-context-menu button:hover:not(:disabled) {
+  background: var(--d0-subtle-fill-hover);
+  border-color: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.36);
+  color: rgb(var(--d0-text-rgb, 248, 250, 252));
+}
+
+:root[data-theme-tone] .d0-orb-item.active,
+:root[data-theme-tone] .d0-orb-grid-actions button.active,
+:root[data-theme-tone] .d0-orb-size-pills button.active,
+:root[data-theme-tone] .d0-context-menu-sizes button.active {
+  background: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.2);
+  border-color: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.56);
+  color: rgb(var(--d0-accent-rgb, 56, 189, 248));
+  font-weight: 600;
+}
+
+:root[data-theme-tone="dark"] .d0-orb-item.active,
+:root[data-theme-tone="dark"] .d0-orb-grid-actions button.active,
+:root[data-theme-tone="dark"] .d0-orb-size-pills button.active,
+:root[data-theme-tone="dark"] .d0-context-menu-sizes button.active {
+  color: color-mix(in srgb, rgb(var(--d0-accent-rgb, 56, 189, 248)) 68%, #ffffff);
+}
+
+:root[data-theme-tone] .d0-orb-item.d0-orb-item-accent,
+:root[data-theme-tone] .d0-orb-item-mark {
+  color: rgb(var(--d0-accent-rgb, 56, 189, 248));
+}
+
+:root[data-theme-tone="dark"] .d0-orb-item.d0-orb-item-accent,
+:root[data-theme-tone="dark"] .d0-orb-item-mark {
+  color: color-mix(in srgb, rgb(var(--d0-accent-rgb, 56, 189, 248)) 74%, #ffffff);
+}
+
+:root[data-theme-tone] .d0-orb-item.danger {
+  color: rgb(var(--d0-danger-rgb, 220, 38, 38));
+  border-color: rgba(var(--d0-danger-rgb, 220, 38, 38), 0.42);
+  background: rgba(var(--d0-danger-rgb, 220, 38, 38), 0.08);
+}
+
+:root[data-theme-tone="dark"] .d0-orb-item.danger {
+  color: #fecaca;
+}
+
+:root[data-theme-tone] .d0-orb-item.danger:hover:not(:disabled) {
+  background: rgba(var(--d0-danger-rgb, 220, 38, 38), 0.16);
+  border-color: rgba(var(--d0-danger-rgb, 220, 38, 38), 0.6);
+}
+
 
 /* ============================================================================
  * 2. PREMIUM THEME TOKEN CUSTOMIZATIONS (data-theme-tier="premium")

@@ -477,11 +477,51 @@ fn clean_app_path_title(exe_path: &Path) -> String {
 }
 
 fn looks_like_registry_helper_exe(exe_path: &str) -> bool {
-    let lower = exe_path.to_ascii_lowercase();
-    let file_name = Path::new(&lower)
+    let normalized = exe_path.replace('/', "\\").to_ascii_lowercase();
+    let bad_path_segments = [
+        "\\common files\\microsoft shared\\",
+        "\\internet explorer\\",
+        "\\windows mail\\",
+        "\\windows media player\\",
+        "\\windows nt\\accessories\\",
+        "\\windows photo viewer\\",
+        "\\windows defender\\",
+        "\\microsoft office\\",
+        "\\libreoffice\\program\\",
+    ];
+    if bad_path_segments
+        .iter()
+        .any(|segment| normalized.contains(segment))
+    {
+        return true;
+    }
+
+    let file_name = Path::new(&normalized)
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("");
+    let bad_exact_names = [
+        "wmplayer.exe",
+        "tabtip.exe",
+        "iexplore.exe",
+        "wab.exe",
+        "wabmig.exe",
+        "pbrush.exe",
+        "wordpad.exe",
+        "write.exe",
+        "cmmgr32.exe",
+        "fsquirt.exe",
+        "mip.exe",
+        "unopkg.exe",
+        "msoxmled.exe",
+        "msoasb.exe",
+        "msoadfsb.exe",
+        "skypeserver.exe",
+    ];
+    if bad_exact_names.contains(&file_name) {
+        return true;
+    }
+
     let bad_tokens = [
         "unins",
         "uninstall",

@@ -40,7 +40,7 @@ textarea {
   color: inherit;
 }
 
-button {
+:where(button) {
   background: rgba(30, 41, 59, 0.82);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -49,23 +49,23 @@ button {
   transition: background 120ms ease, border-color 120ms ease;
 }
 
-button:hover:not(:disabled) {
+:where(button):hover:not(:disabled) {
   background: rgba(51, 65, 85, 0.92);
   border-color: rgba(148, 163, 184, 0.45);
 }
 
-button:disabled {
+:where(button):disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-button.active {
+:where(button).active {
   background: var(--accent-bg);
   border-color: var(--border-strong);
   color: #e0f2fe;
 }
 
-button.danger {
+:where(button).danger {
   border-color: rgba(248, 113, 113, 0.45);
   color: #fecaca;
 }
@@ -232,7 +232,8 @@ button.danger {
   border-radius: 999px;
   white-space: nowrap;
   font-size: 12px;
-  background: rgba(10, 15, 28, 0.82);
+  color: #f1f5f9;
+  background: rgba(10, 15, 28, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
@@ -243,7 +244,8 @@ button.danger {
   position: absolute;
   border-radius: 16px;
   padding: 10px;
-  background: rgba(11, 17, 30, 0.88);
+  color: #e2e8f0;
+  background: rgba(11, 17, 30, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
     0 20px 48px rgba(0, 0, 0, 0.56),
@@ -421,7 +423,8 @@ button.danger {
   z-index: 40;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88);
+  color: #f1f5f9;
+  background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(56, 189, 248, 0.45);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   font-size: 13px;
@@ -560,7 +563,8 @@ button.danger {
   min-width: 180px;
   padding: 5px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.94);
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.95);
   border: 1px solid rgba(148, 163, 184, 0.3);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(12px);
@@ -2308,8 +2312,10 @@ button.danger {
   cursor: pointer;
 }
 
-.d0-todo-main:hover {
+.d0-todo-main:hover,
+.d0-todo-main:hover:not(:disabled) {
   background: transparent;
+  border-color: transparent;
 }
 
 .d0-todo-title {
