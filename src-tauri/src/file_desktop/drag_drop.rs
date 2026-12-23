@@ -24,7 +24,7 @@ use windows::{
         },
         UI::{
             Input::KeyboardAndMouse::{
-                GetAsyncKeyState, ReleaseCapture, VK_CONTROL, VK_MENU, VK_SHIFT,
+                GetAsyncKeyState, ReleaseCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT,
             },
             Shell::{
                 CIDLData_CreateFromIDArray, CLSID_DragDropHelper, Common::ITEMIDLIST,
@@ -295,6 +295,15 @@ pub async fn start_native_drag(
             let result = (|| -> Result<DragOutResult, String> {
                 unsafe {
                     let _ = ReleaseCapture();
+                }
+                if unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) == 0 } {
+                    return Ok(DragOutResult {
+                        outcome: "cancelled".to_string(),
+                        effect: "none".to_string(),
+                        hresult: "0x00040101".to_string(),
+                        paths: display_paths,
+                        hid_source: false,
+                    });
                 }
                 let data_object = build_shell_data_object(&normalized)?;
                 // Optionally attach Shell drag helper; ignore failures so drag always works.

@@ -47,19 +47,66 @@ import { DesktopTodoWidget } from "./DesktopTodoWidget";
 import { DesktopSystemMonitor } from "./DesktopSystemMonitor";
 import { QuickMigrateModal } from "./QuickMigrateModal";
 import { DesktopMigrateFolderModal } from "./DesktopMigrateFolderModal";
+import {
+  DesktopContextMenu,
+  type ClipboardFilesInfo,
+  type DesktopSortBy,
+  type NewEntryKind,
+} from "./DesktopContextMenu";
 
-const CLIPBOARD_STORAGE_KEY = "orbitstart.fileDesktop.clipboardPaths";
+interface CreatedDesktopEntry {
+  id: string;
+  name: string;
+  path: string;
+  isDir: boolean;
+}
+
+interface NativeContextMenuOutcome {
+  action: string;
+  value: string | null;
+  createdId: string | null;
+  createdName: string | null;
+  shellInvoked: boolean;
+}
+
+interface MoveIntoFolderReport {
+  targetName: string;
+  moved: number;
+  copied: number;
+  skipped: number;
+  movedRecords: { name: string; destPath: string }[];
+  errors: string[];
+}
+
+type DesktopUndoEntry =
+  | { kind: "rename"; desktopId: string; currentItemId: string; previousName: string }
+  | { kind: "moveIntoFolder"; desktopId: string; movedPaths: string[]; folderName: string };
 
 export function DesktopView() {
   const { state, refresh } = useLabState();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cutIds, setCutIds] = useState<Set<string>>(new Set());
   const [directDragOut, setDirectDragOut] = useState(false);
+  const [sortBy, setSortBy] = useState<DesktopSortBy>("name");
+  const [sortAsc, setSortAsc] = useState(true);
+  const [clipboardInfo, setClipboardInfo] = useState<ClipboardFilesInfo>({ paths: [], isCut: false });
   const [toast, setToast] = useState("");
   const [dragOver, setDragOver] = useState<DragOverPayload | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; item: DesktopItemView | null } | null>(null);
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    canvasX: number;
+    canvasY: number;
+    item: DesktopItemView | null;
+  } | null>(null);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [localOffsets, setLocalOffsets] = useState<Record<string, { x: number; y: number }>>({});
   const [gridPreviews, setGridPreviews] = useState<{ x: number; y: number }[]>([]);
+  const [folderDropTarget, setFolderDropTarget] = useState<{
+    id: string;
+    name: string;
+    copyMode: boolean;
+  } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [wpImageUrl, setWpImageUrl] = useState<string | null>(null);
@@ -84,6 +131,10 @@ export function DesktopView() {
   const toastTimerRef = useRef<number>(0);
   const wpCacheRef = useRef<Map<string, string | null>>(new Map());
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameFocusedIdRef = useRef<string | null>(null);
+  const anchorIdRef = useRef<string | null>(null);
+  const typeAheadRef = useRef<{ buffer: string; ts: number }>({ buffer: "", ts: 0 });
+  const undoStackRef = useRef<DesktopUndoEntry[]>([]);
   const activeDesktopIdRef = useRef<string>("");
   activeDesktopIdRef.current = state?.activeDesktopId ?? "";
 
@@ -167,15 +218,24 @@ export function DesktopView() {
   }, [state?.activeDesktopId]);
 
   useEffect(() => {
-    if (renamingId) {
-      window.setTimeout(() => {
-        renameInputRef.current?.focus();
-        const dot = renameDraft.lastIndexOf(".");
-        if (dot > 0) renameInputRef.current?.setSelectionRange(0, dot);
-        else renameInputRef.current?.select();
-      }, 15);
+    if (!renamingId) {
+      renameFocusedIdRef.current = null;
+      return;
     }
-  }, [renamingId]);
+    if (renameFocusedIdRef.current === renamingId) return;
+    const input = renameInputRef.current;
+    if (!input) return;
+    renameFocusedIdRef.current = renamingId;
+    window.setTimeout(() => {
+      const el = renameInputRef.current;
+      if (!el) return;
+      el.focus();
+      const targetItem = items.find(it => it.id === renamingId);
+      const dot = targetItem?.isDir ? -1 : renameDraft.lastIndexOf(".");
+      if (dot > 0) el.setSelectionRange(0, dot);
+      else el.select();
+    }, 15);
+  }, [renamingId, items]);
 
   useEffect(() => {
     if (!menu) return;
@@ -255,6 +315,7 @@ export function DesktopView() {
 
   function startRename(item: DesktopItemView) {
     setMenu(null);
+    renameFocusedIdRef.current = null;
     setRenamingId(item.id);
     setRenameDraft(item.name);
   }
@@ -269,6 +330,13 @@ export function DesktopView() {
         itemId: item.id,
         newName: nextName,
       });
+      undoStackRef.current.push({
+        kind: "rename",
+        desktopId: state.activeDesktopId,
+        currentItemId: updatedId,
+        previousName: item.name,
+      });
+      if (undoStackRef.current.length > 20) undoStackRef.current.shift();
       setSelected(new Set([updatedId]));
       showToast(`已重命名为「${nextName}」`);
     } catch (e) {
@@ -276,8 +344,207 @@ export function DesktopView() {
     }
   }
 
+  async function writeItemsToClipboard(targetItems: DesktopItemView[], isCut: boolean) {
+    const realItems = targetItems.filter(it => !it.isRef);
+    const paths = realItems.map(it => it.path);
+    if (paths.length === 0) {
+      showToast("快捷引用项目不支持剪切/复制，请选择实际文件或文件夹");
+      return;
+    }
+    try {
+      await invoke<number>("d0_clipboard_set_files", { paths, isCut });
+      setClipboardInfo({ paths, isCut });
+      setCutIds(isCut ? new Set(realItems.map(it => it.id)) : new Set());
+    } catch (e) {
+      showToast(`${isCut ? "剪切" : "复制"}失败: ${e}`);
+    }
+  }
+
+  async function copyItemPaths(targetItems: DesktopItemView[]) {
+    const text = targetItems.map(it => it.path).join("\r\n");
+    if (!text) return;
+    try {
+      await invoke("d0_copy_text", {
+        text,
+        toastMsg:
+          targetItems.length > 1
+            ? `已复制 ${targetItems.length} 个文件路径`
+            : `已复制路径: ${targetItems[0].path}`,
+      });
+    } catch (e) {
+      showToast(`复制路径失败: ${e}`);
+    }
+  }
+
+  async function pasteFromClipboard(dropX = 40, dropY = 48) {
+    if (!state?.activeDesktopId) return;
+    try {
+      const info = await invoke<ClipboardFilesInfo>("d0_clipboard_get_files");
+      setClipboardInfo(info);
+      if (info.paths.length === 0) {
+        showToast("剪贴板中没有可粘贴的文件");
+        return;
+      }
+      await invoke("d0_start_file_transfer", {
+        desktopId: state.activeDesktopId,
+        paths: info.paths,
+        dropX,
+        dropY,
+        mode: info.isCut ? "move" : "copy",
+        conflictPolicy: "keepBoth",
+      });
+      if (info.isCut) {
+        setCutIds(new Set());
+        setClipboardInfo({ paths: [], isCut: false });
+      }
+    } catch (e) {
+      showToast(`粘贴失败: ${e}`);
+    }
+  }
+
+  async function handleCreateNewEntry(kind: NewEntryKind, canvasX: number, canvasY: number) {
+    if (!state?.activeDesktopId) return;
+    const { width, height } = getCanvasMetrics();
+    try {
+      const created = await invoke<CreatedDesktopEntry>("d0_create_new_entry", {
+        desktopId: state.activeDesktopId,
+        kind,
+        x: canvasX,
+        y: canvasY,
+        viewportW: width,
+        viewportH: height,
+      });
+      setSelected(new Set([created.id]));
+      renameFocusedIdRef.current = null;
+      setRenameDraft(created.name);
+      setRenamingId(created.id);
+    } catch (e) {
+      showToast(`新建失败: ${e}`);
+    }
+  }
+
+  async function handleSortIcons(nextSortBy: DesktopSortBy, ascending: boolean) {
+    if (!state?.activeDesktopId) return;
+    const { width, height } = getCanvasMetrics();
+    setSortBy(nextSortBy);
+    setSortAsc(ascending);
+    try {
+      await invoke("d0_sort_icons", {
+        desktopId: state.activeDesktopId,
+        sortBy: nextSortBy,
+        ascending,
+        viewportW: width,
+        viewportH: height,
+      });
+    } catch (e) {
+      showToast(`排序失败: ${e}`);
+    }
+  }
+
+  async function handleMoveItemsToDesktop(targetItems: DesktopItemView[], targetDesktopId: string) {
+    if (!state?.activeDesktopId || targetItems.length === 0) return;
+    try {
+      await invoke("d0_migrate_resources", {
+        sourceDesktopId: state.activeDesktopId,
+        targetDesktopId,
+        itemIds: targetItems.map(it => it.id),
+        itemPaths: targetItems.map(it => it.path),
+        mode: "move",
+        conflictPolicy: "keepBoth",
+      });
+      setSelected(new Set());
+    } catch (e) {
+      showToast(`迁移失败: ${e}`);
+    }
+  }
+
+  async function handleUndoLastAction() {
+    const activeId = state?.activeDesktopId;
+    if (!activeId) return;
+    while (undoStackRef.current.length > 0) {
+      const entry = undoStackRef.current.pop()!;
+      if (entry.desktopId !== activeId) continue;
+      if (entry.kind === "rename") {
+        try {
+          const restoredId = await invoke<string>("d0_rename_item", {
+            desktopId: activeId,
+            itemId: entry.currentItemId,
+            newName: entry.previousName,
+          });
+          setSelected(new Set([restoredId]));
+          showToast(`已撤销重命名，恢复为「${entry.previousName}」`);
+        } catch (e) {
+          showToast(`无法撤销重命名: ${e}`);
+        }
+        return;
+      }
+      if (entry.kind === "moveIntoFolder" && entry.movedPaths.length > 0) {
+        try {
+          await invoke("d0_start_file_transfer", {
+            desktopId: activeId,
+            paths: entry.movedPaths,
+            dropX: 40,
+            dropY: 48,
+            mode: "move",
+            conflictPolicy: "keepBoth",
+          });
+          showToast(`已从「${entry.folderName}」撤回 ${entry.movedPaths.length} 个项目`);
+        } catch (e) {
+          showToast(`无法撤销移动: ${e}`);
+        }
+        return;
+      }
+    }
+    showToast("当前没有可撤销的桌面操作");
+  }
+
+  function findSpatialNeighbor(
+    current: DesktopItemView,
+    dir: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
+  ): DesktopItemView | null {
+    let best: DesktopItemView | null = null;
+    let bestScore = Infinity;
+    for (const cand of items) {
+      if (cand.id === current.id) continue;
+      const dx = cand.x - current.x;
+      const dy = cand.y - current.y;
+      let primary = 0;
+      let cross = 0;
+      if (dir === "ArrowRight") {
+        if (dx <= 10) continue;
+        primary = dx;
+        cross = Math.abs(dy);
+      } else if (dir === "ArrowLeft") {
+        if (dx >= -10) continue;
+        primary = -dx;
+        cross = Math.abs(dy);
+      } else if (dir === "ArrowDown") {
+        if (dy <= 10) continue;
+        primary = dy;
+        cross = Math.abs(dx);
+      } else {
+        if (dy >= -10) continue;
+        primary = -dy;
+        cross = Math.abs(dx);
+      }
+      const score = primary + cross * 2.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+    return best;
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      const isEditingInput =
+        targetEl != null &&
+        (targetEl.tagName === "INPUT" ||
+          targetEl.tagName === "TEXTAREA" ||
+          targetEl.isContentEditable);
+
       if (renamingId || conflictPrompt || downloadsOpen || permDelete || quickMigrateOpen || migratingDesktop) {
         if (e.key === "Escape") {
           setRenamingId(null);
@@ -289,51 +556,102 @@ export function DesktopView() {
         }
         return;
       }
+      if (isEditingInput) return;
+
+      const selectedList = items.filter(it => selected.has(it.id));
+
       if (e.key === "Escape") {
         setMenu(null);
         setSelected(new Set());
+        setCutIds(new Set());
         if (state?.hostMode === "tempOverlay") {
           void invoke("d0_set_host_mode", { mode: "bottomLayer" }).catch(() => {});
         }
-      } else if (e.key === "F2" && selected.size === 1) {
-        const onlyId = Array.from(selected)[0];
-        const target = items.find(it => it.id === onlyId);
-        if (target) {
-          e.preventDefault();
-          startRename(target);
-        }
+      } else if (e.key === "F2" && selectedList.length === 1) {
+        e.preventDefault();
+        startRename(selectedList[0]);
+      } else if (e.altKey && e.key === "Enter" && selectedList.length === 1 && !selectedList[0].isRef) {
+        e.preventDefault();
+        void invoke("d0_show_item_properties", { path: selectedList[0].path }).catch(err =>
+          showToast(String(err))
+        );
+      } else if (e.key === "Enter" && selectedList.length === 1) {
+        e.preventDefault();
+        void invoke("d0_open_item", { path: selectedList[0].path }).catch(err => showToast(String(err)));
       } else if (e.key === "Delete" && selected.size > 0) {
         e.preventDefault();
         void deleteSelectedItems(Array.from(selected), false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
         e.preventDefault();
         setSelected(new Set(items.map(it => it.id)));
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && selected.size > 0) {
-        const paths = items.filter(it => selected.has(it.id) && !it.isRef).map(it => it.path);
-        if (paths.length > 0) {
-          localStorage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(paths));
-          showToast(`已复制 ${paths.length} 个文件（可 Ctrl+V 粘贴到任意桌面）`);
-        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        void handleUndoLastAction();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c" && selectedList.length > 0) {
+        e.preventDefault();
+        void copyItemPaths(selectedList);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x" && selectedList.length > 0) {
+        e.preventDefault();
+        void writeItemsToClipboard(selectedList, true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && selectedList.length > 0) {
+        e.preventDefault();
+        void writeItemsToClipboard(selectedList, false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && state?.activeDesktopId) {
-        try {
-          const raw = localStorage.getItem(CLIPBOARD_STORAGE_KEY);
-          const paths = raw ? (JSON.parse(raw) as string[]) : [];
-          if (paths.length > 0) {
-            void invoke("d0_start_file_transfer", {
-              desktopId: state.activeDesktopId,
-              paths,
-              dropX: 40,
-              dropY: 40,
-              mode: "copy",
-              conflictPolicy: "keepBoth",
-            }).catch(err => showToast(`粘贴失败: ${err}`));
-          }
-        } catch {
-          // ignore invalid clipboard payload
-        }
+        e.preventDefault();
+        void pasteFromClipboard(40, 48);
       } else if (e.key === "F5") {
         e.preventDefault();
         void invoke("d0_rescan_desktop").then(() => showToast("已刷新桌面"));
+      } else if (
+        (e.key === "ArrowUp" ||
+          e.key === "ArrowDown" ||
+          e.key === "ArrowLeft" ||
+          e.key === "ArrowRight") &&
+        items.length > 0
+      ) {
+        e.preventDefault();
+        const cur =
+          items.find(it => it.id === anchorIdRef.current && selected.has(it.id)) ??
+          selectedList[selectedList.length - 1];
+        if (!cur) {
+          const sorted = [...items].sort((a, b) => a.x - b.x || a.y - b.y);
+          anchorIdRef.current = sorted[0].id;
+          setSelected(new Set([sorted[0].id]));
+          return;
+        }
+        const neighbor = findSpatialNeighbor(cur, e.key);
+        if (neighbor) {
+          anchorIdRef.current = neighbor.id;
+          if (e.shiftKey) {
+            const next = new Set(selected);
+            next.add(neighbor.id);
+            setSelected(next);
+          } else {
+            setSelected(new Set([neighbor.id]));
+          }
+        }
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && items.length > 0) {
+        const ch = e.key.toLowerCase();
+        if (ch.trim().length > 0) {
+          const now = Date.now();
+          const prev = typeAheadRef.current;
+          const sameSingle = prev.buffer === ch && now - prev.ts < 850;
+          const nextBuf = now - prev.ts < 850 && !sameSingle ? prev.buffer + ch : ch;
+          typeAheadRef.current = { buffer: nextBuf, ts: now };
+          const matches = items
+            .filter(it => it.name.toLowerCase().startsWith(nextBuf))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          if (matches.length > 0) {
+            const curId = selectedList.length === 1 ? selectedList[0].id : null;
+            const curIdx = curId ? matches.findIndex(m => m.id === curId) : -1;
+            const pick =
+              sameSingle && curIdx >= 0
+                ? matches[(curIdx + 1) % matches.length]
+                : matches[0];
+            anchorIdRef.current = pick.id;
+            setSelected(new Set([pick.id]));
+          }
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -447,9 +765,22 @@ export function DesktopView() {
     setMenu(null);
 
     const nextSel = new Set(selected);
+    if (e.shiftKey && anchorIdRef.current) {
+      const ordered = [...items].sort((a, b) => a.x - b.x || a.y - b.y || a.name.localeCompare(b.name));
+      const idxA = ordered.findIndex(it => it.id === anchorIdRef.current);
+      const idxB = ordered.findIndex(it => it.id === item.id);
+      if (idxA >= 0 && idxB >= 0) {
+        const [lo, hi] = idxA <= idxB ? [idxA, idxB] : [idxB, idxA];
+        const rangeSel = new Set<string>(e.ctrlKey || e.metaKey ? nextSel : []);
+        for (let i = lo; i <= hi; i++) rangeSel.add(ordered[i].id);
+        setSelected(rangeSel);
+        return;
+      }
+    }
     if (e.ctrlKey || e.metaKey) {
       if (nextSel.has(item.id)) nextSel.delete(item.id);
       else nextSel.add(item.id);
+      anchorIdRef.current = item.id;
       setSelected(nextSel);
       return;
     }
@@ -458,24 +789,72 @@ export function DesktopView() {
       nextSel.add(item.id);
       setSelected(nextSel);
     }
+    anchorIdRef.current = item.id;
 
     const dragIds = Array.from(nextSel);
-    const dragPaths = items.filter(it => nextSel.has(it.id)).map(it => it.path);
+    const dragIdSet = new Set(dragIds);
+    const dragPaths = items
+      .filter(it => nextSel.has(it.id) && !it.missing)
+      .map(it => it.path);
+    const hasMovableRealFiles = items.some(it => nextSel.has(it.id) && !it.isRef && !it.missing);
     const startX = e.clientX;
     const startY = e.clientY;
+    const pointerId = e.pointerId;
+    const captureEl = e.currentTarget;
     const originMap = new Map(items.map(it => [it.id, { x: it.x, y: it.y }]));
     let moved = false;
     let handedOff = false;
     let checkingExternal = false;
+    let externalWatchdog = 0;
+    let hoveredFolder: { id: string; name: string; copyMode: boolean } | null = null;
+
+    const findFolderUnderPointer = (clientX: number, clientY: number, copyMode: boolean) => {
+      if (!hasMovableRealFiles) return null;
+      const { left: cLeft, top: cTop } = getCanvasMetrics();
+      const px = clientX - cLeft;
+      const py = clientY - cTop;
+      for (const cand of items) {
+        if (!cand.isDir || cand.missing || dragIdSet.has(cand.id)) continue;
+        if (
+          px >= cand.x + 6 &&
+          px <= cand.x + iconSpec.tileW - 6 &&
+          py >= cand.y + 4 &&
+          py <= cand.y + iconSpec.previewH - 4
+        ) {
+          return { id: cand.id, name: cand.name, copyMode };
+        }
+      }
+      return null;
+    };
+
+    try {
+      captureEl.setPointerCapture(pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
 
     const cleanup = () => {
+      if (externalWatchdog) {
+        window.clearInterval(externalWatchdog);
+        externalWatchdog = 0;
+      }
+      try {
+        if (captureEl.hasPointerCapture(pointerId)) {
+          captureEl.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // ignore
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
 
     const triggerNativeDrag = () => {
-      if (handedOff) return;
+      if (handedOff || dragPaths.length === 0) return;
       handedOff = true;
+      hoveredFolder = null;
+      setFolderDropTarget(null);
       cleanup();
       setLocalOffsets({});
       setGridPreviews([]);
@@ -485,10 +864,25 @@ export function DesktopView() {
         hideOnLeave: false,
       })
         .then(res => {
-          showToast(`原生拖出: ${res.outcome} (${res.effect})`);
+          if (res.outcome === "dropped") {
+            showToast(`已拖出 ${res.paths.length} 项到外部应用 (${res.effect})`);
+          }
           void refresh();
         })
         .catch(err => showToast(`拖出失败: ${err}`));
+    };
+
+    const probeExternalWindow = () => {
+      if (handedOff || checkingExternal || dragPaths.length === 0) return;
+      checkingExternal = true;
+      void invoke<boolean>("d0_is_cursor_over_other_window")
+        .then(overOther => {
+          checkingExternal = false;
+          if (overOther && !handedOff) triggerNativeDrag();
+        })
+        .catch(() => {
+          checkingExternal = false;
+        });
     };
 
     const onMove = (ev: PointerEvent) => {
@@ -496,9 +890,22 @@ export function DesktopView() {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 6) return;
-      moved = true;
+      if (!moved) {
+        moved = true;
+        externalWatchdog = window.setInterval(probeExternalWindow, 45);
+      }
 
       if (directDragOut) {
+        triggerNativeDrag();
+        return;
+      }
+
+      const atViewportEdge =
+        ev.clientX <= 2 ||
+        ev.clientX >= window.innerWidth - 2 ||
+        ev.clientY <= 2 ||
+        ev.clientY >= window.innerHeight - 2;
+      if (atViewportEdge) {
         triggerNativeDrag();
         return;
       }
@@ -515,29 +922,62 @@ export function DesktopView() {
       }
       setLocalOffsets(patch);
 
-      if (isGridMode) {
+      const hitFolder = findFolderUnderPointer(ev.clientX, ev.clientY, ev.ctrlKey);
+      hoveredFolder = hitFolder;
+      setFolderDropTarget(hitFolder);
+
+      if (hitFolder) {
+        setGridPreviews([]);
+      } else if (isGridMode) {
         setGridPreviews(computeGridTargets(dragIds, originMap, dx, dy).previews);
       } else {
         setGridPreviews([]);
       }
 
-      if (!checkingExternal) {
-        checkingExternal = true;
-        void invoke<boolean>("d0_is_cursor_over_other_window")
-          .then(overOther => {
-            checkingExternal = false;
-            if (overOther && !handedOff) triggerNativeDrag();
-          })
-          .catch(() => {
-            checkingExternal = false;
-          });
-      }
+      probeExternalWindow();
+    };
+
+    const onCancel = () => {
+      cleanup();
+      hoveredFolder = null;
+      setFolderDropTarget(null);
+      setLocalOffsets({});
+      setGridPreviews([]);
     };
 
     const onUp = (ev: PointerEvent) => {
       cleanup();
       setGridPreviews([]);
+      const dropFolder = hoveredFolder ?? findFolderUnderPointer(ev.clientX, ev.clientY, ev.ctrlKey);
+      hoveredFolder = null;
+      setFolderDropTarget(null);
       if (!moved || handedOff) return;
+      setLocalOffsets({});
+
+      if (dropFolder && state?.activeDesktopId) {
+        const activeId = state.activeDesktopId;
+        void invoke<MoveIntoFolderReport>("d0_move_items_into_folder", {
+          desktopId: activeId,
+          targetFolderId: dropFolder.id,
+          itemIds: dragIds,
+          copyMode: ev.ctrlKey,
+        })
+          .then(report => {
+            if (!ev.ctrlKey && report.movedRecords.length > 0) {
+              undoStackRef.current.push({
+                kind: "moveIntoFolder",
+                desktopId: activeId,
+                movedPaths: report.movedRecords.map(r => r.destPath),
+                folderName: report.targetName,
+              });
+              if (undoStackRef.current.length > 20) undoStackRef.current.shift();
+              setSelected(new Set());
+            }
+          })
+          .catch(err => showToast(`拖入文件夹失败: ${err}`));
+        return;
+      }
+
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       const { width: cWidth, height: cHeight } = getCanvasMetrics();
@@ -555,7 +995,6 @@ export function DesktopView() {
               ];
             })
           );
-      setLocalOffsets({});
       void invoke("d0_save_icon_positions", {
         desktopId: state?.activeDesktopId,
         positions,
@@ -566,19 +1005,218 @@ export function DesktopView() {
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  }
+
+  function openFallbackContextMenu(
+    clientX: number,
+    clientY: number,
+    canvasX: number,
+    canvasY: number,
+    item: DesktopItemView | null
+  ) {
+    setMenu({
+      x: clientX,
+      y: clientY,
+      canvasX,
+      canvasY,
+      item,
+    });
+    if (!item) {
+      void invoke<ClipboardFilesInfo>("d0_clipboard_get_files")
+        .then(info => setClipboardInfo(info))
+        .catch(() => setClipboardInfo({ paths: [], isCut: false }));
+    }
   }
 
   function handleContextMenu(e: ReactMouseEvent, item: DesktopItemView | null) {
     e.preventDefault();
     e.stopPropagation();
-    if (item && !selected.has(item.id)) {
-      setSelected(new Set([item.id]));
+    let effectiveSelected: DesktopItemView[] = [];
+    if (item) {
+      if (!selected.has(item.id)) {
+        setSelected(new Set([item.id]));
+        effectiveSelected = [item];
+      } else {
+        effectiveSelected = items.filter(it => selected.has(it.id));
+      }
     }
-    setMenu({
-      x: Math.min(e.clientX, window.innerWidth - 230),
-      y: Math.min(e.clientY, window.innerHeight - 360),
-      item,
-    });
+    setMenu(null);
+    const { left: cLeft, top: cTop, width: cWidth, height: cHeight } = getCanvasMetrics();
+    const canvasX = Math.max(8, e.clientX - cLeft);
+    const canvasY = Math.max(8, e.clientY - cTop);
+
+    if (!activeDesktop || state?.desktopOffline || (item && item.missing)) {
+      openFallbackContextMenu(e.clientX, e.clientY, canvasX, canvasY, item);
+      return;
+    }
+
+    const itemPaths = item
+      ? effectiveSelected.filter(it => !it.missing).map(it => it.path)
+      : [];
+    if (item && itemPaths.length === 0) {
+      openFallbackContextMenu(e.clientX, e.clientY, canvasX, canvasY, item);
+      return;
+    }
+
+    const otherDesktops = (state?.desktops ?? [])
+      .filter(d => d.id !== activeDesktop.id && d.status === "active")
+      .map(d => ({ id: d.id, name: d.name }));
+
+    const todoEnabled = settings.todo?.enabled ?? DEFAULT_TODO_SETTINGS.enabled;
+    const monitorEnabled = settings.monitor?.enabled ?? DEFAULT_MONITOR_SETTINGS.enabled;
+    const orbAutoHide = settings.orbMode === "autoHide" || settings.autoHideHud;
+
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    void invoke<NativeContextMenuOutcome>("d0_show_native_context_menu", {
+      desktopId: activeDesktop.id,
+      itemPaths,
+      canvasX,
+      canvasY,
+      viewportW: cWidth,
+      viewportH: cHeight,
+      viewState: {
+        desktopName: activeDesktop.name,
+        iconSize: settings.iconSize,
+        isGridMode,
+        todoEnabled,
+        monitorEnabled,
+        orbAutoHide,
+        autoHideTaskbar: settings.autoHideTaskbar,
+        directDragOut,
+        sortBy,
+        sortAsc,
+        isRefItem: Boolean(item?.isRef && effectiveSelected.length === 1),
+        otherDesktops,
+      },
+    })
+      .then(outcome => {
+        switch (outcome.action) {
+          case "none":
+          case "shell":
+            break;
+          case "rename":
+            if (item) startRename(item);
+            break;
+          case "properties":
+            if (item) {
+              void invoke("d0_show_item_properties", { path: item.path }).catch(err =>
+                showToast(String(err))
+              );
+            }
+            break;
+          case "cut":
+            setCutIds(new Set(effectiveSelected.filter(it => !it.isRef).map(it => it.id)));
+            break;
+          case "copy":
+            setCutIds(new Set());
+            break;
+          case "created":
+            if (outcome.createdId && outcome.createdName) {
+              setSelected(new Set([outcome.createdId]));
+              renameFocusedIdRef.current = null;
+              setRenameDraft(outcome.createdName);
+              setRenamingId(outcome.createdId);
+            }
+            break;
+          case "iconSize":
+            if (outcome.value && ICON_SIZE_ORDER.includes(outcome.value as typeof settings.iconSize)) {
+              updateSetting({ iconSize: outcome.value as typeof settings.iconSize });
+            }
+            break;
+          case "toggleGrid":
+            updateSetting({ layoutMode: isGridMode ? "free" : "grid" });
+            break;
+          case "alignGrid":
+            void invoke("d0_align_icons_to_grid", {
+              desktopId: activeDesktop.id,
+              viewportW: window.innerWidth,
+              viewportH: window.innerHeight,
+              compact: true,
+            });
+            break;
+          case "toggleTodo":
+            updateSetting({ todo: { enabled: !todoEnabled } });
+            break;
+          case "toggleMonitor":
+            updateSetting({ monitor: { enabled: !monitorEnabled } });
+            break;
+          case "toggleOrbHide":
+            updateSetting({ orbMode: orbAutoHide ? "autoDim" : "autoHide" });
+            break;
+          case "toggleTaskbar":
+            updateSetting({ autoHideTaskbar: !settings.autoHideTaskbar });
+            break;
+          case "toggleDirectDragOut":
+            setDirectDragOut(v => !v);
+            break;
+          case "sort":
+            if (outcome.value) {
+              const key = outcome.value as DesktopSortBy;
+              const nextAsc = sortBy === key ? !sortAsc : key === "modified" ? false : true;
+              void handleSortIcons(key, nextAsc);
+            }
+            break;
+          case "sortDir":
+            void handleSortIcons(sortBy, outcome.value !== "desc");
+            break;
+          case "refresh":
+            void invoke("d0_rescan_desktop").then(() => showToast("已刷新桌面"));
+            break;
+          case "changeWallpaper":
+            void invoke("d0_show_control_window");
+            void emitTo("d0-control", "d0://focus-wallpaper-tab", {
+              desktopId: activeDesktop.id,
+            });
+            break;
+          case "quickMigrate":
+            setQuickMigrateOpen(true);
+            break;
+          case "migrateFolder":
+            setMigratingDesktop(activeDesktop);
+            break;
+          case "openDownloads":
+            void openRecentDownloads();
+            break;
+          case "copyDesktopPath":
+            void invoke("d0_copy_desktop_path", { desktopId: activeDesktop.id });
+            break;
+          case "revealDesktopFolder":
+            void invoke("d0_reveal_desktop_folder", { desktopId: activeDesktop.id });
+            break;
+          case "openSettings":
+            void invoke("d0_show_control_window");
+            break;
+          case "copyItemPaths":
+            void copyItemPaths(effectiveSelected);
+            break;
+          case "nativeDragOut":
+            void invoke<DragOutResult>("d0_start_native_drag", {
+              paths: effectiveSelected.filter(it => !it.missing).map(it => it.path),
+              allowMove: false,
+              hideOnLeave: false,
+            }).then(res => {
+              if (res.outcome === "dropped") {
+                showToast(`已拖出 ${res.paths.length} 项到外部应用 (${res.effect})`);
+              }
+            });
+            break;
+          case "removeRef":
+            if (item) {
+              void deleteSelectedItems([item.id], false);
+            }
+            break;
+          case "moveToDesktop":
+            if (outcome.value) {
+              void handleMoveItemsToDesktop(effectiveSelected, outcome.value);
+            }
+            break;
+        }
+      })
+      .catch(() => {
+        openFallbackContextMenu(clientX, clientY, canvasX, canvasY, item);
+      });
   }
 
   function updateSetting(
@@ -853,6 +1491,8 @@ export function DesktopView() {
               className={
                 "d0-icon" +
                 (selected.has(item.id) ? " selected" : "") +
+                (cutIds.has(item.id) ? " cut" : "") +
+                (folderDropTarget?.id === item.id ? " drop-target" : "") +
                 (item.missing ? " missing" : "")
               }
               style={{ left: pos.x, top: pos.y }}
@@ -889,6 +1529,11 @@ export function DesktopView() {
                 />
               ) : (
                 <div className="d0-icon-name">{item.name}</div>
+              )}
+              {folderDropTarget?.id === item.id && (
+                <div className="d0-folder-drop-pill">
+                  {folderDropTarget.copyMode ? "复制到" : "移动到"}「{item.name}」
+                </div>
               )}
             </div>
           );
@@ -986,216 +1631,119 @@ export function DesktopView() {
       )}
 
       {menu && (
-        <div
-          className="d0-context-menu"
-          style={{ left: menu.x, top: menu.y }}
-          onPointerDown={e => e.stopPropagation()}
-        >
-          {menu.item ? (
-            <>
-              <button
-                onClick={() => {
-                  const target = menu.item!;
-                  setMenu(null);
-                  void invoke("d0_open_item", { path: target.path }).catch(e => showToast(String(e)));
-                }}
-              >
-                打开
-              </button>
-              <button
-                onClick={() => {
-                  const target = menu.item!;
-                  setMenu(null);
-                  void invoke("d0_reveal_item_in_explorer", { path: target.path }).catch(e =>
-                    showToast(String(e))
-                  );
-                }}
-              >
-                在资源管理器中显示
-              </button>
-              <button onClick={() => startRename(menu.item!)}>重命名 (F2)</button>
-              <button
-                onClick={() => {
-                  const paths = items.filter(it => selected.has(it.id)).map(it => it.path);
-                  setMenu(null);
-                  void invoke<DragOutResult>("d0_start_native_drag", {
-                    paths,
-                    allowMove: false,
-                    hideOnLeave: false,
-                  }).then(res => showToast(`拖出: ${res.outcome} (${res.effect})`));
-                }}
-              >
-                发起原生拖出（选中项）
-              </button>
-              <button
-                className="danger"
-                onClick={() => {
-                  const ids = Array.from(selected);
-                  setMenu(null);
-                  void deleteSelectedItems(ids, false);
-                }}
-              >
-                {menu.item.isRef ? "移除快捷入口" : "移到回收站 (Delete)"}
-              </button>
-              <div className="d0-context-sep" />
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  void invoke("d0_show_control_window");
-                  if (activeDesktop) {
-                    void emitTo("d0-control", "d0://focus-wallpaper-tab", {
-                      desktopId: activeDesktop.id,
-                    });
-                  }
-                }}
-              >
-                更换「{activeDesktop?.name ?? "当前桌面"}」壁纸…
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  setQuickMigrateOpen(true);
-                }}
-              >
-                快速迁移资源（跨原桌面 / 各桌面）…
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  if (activeDesktop) setMigratingDesktop(activeDesktop);
-                }}
-              >
-                迁移「{activeDesktop?.name ?? "当前桌面"}」存储位置…
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  void openRecentDownloads();
-                }}
-              >
-                从下载目录挑选文件…
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  if (activeDesktop) {
-                    void invoke("d0_copy_desktop_path", { desktopId: activeDesktop.id });
-                  }
-                }}
-              >
-                复制当前桌面路径
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  if (activeDesktop) {
-                    void invoke("d0_reveal_desktop_folder", { desktopId: activeDesktop.id });
-                  }
-                }}
-              >
-                在资源管理器中打开目录
-              </button>
-              <div className="d0-context-sep" />
-            </>
-          )}
-          <div className="d0-context-menu-sizes">
-            <span>图标大小</span>
-            {ICON_SIZE_ORDER.map(size => (
-              <button
-                key={size}
-                className={settings.iconSize === size ? "active" : ""}
-                onClick={() => {
-                  setMenu(null);
-                  updateSetting({ iconSize: size });
-                }}
-              >
-                {ICON_SIZE_SPECS[size].label}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => {
-              setMenu(null);
-              updateSetting({ layoutMode: isGridMode ? "free" : "grid" });
-            }}
-          >
-            图标模式：切到{isGridMode ? "自由摆放" : "隐藏网格对齐"}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              void invoke("d0_align_icons_to_grid", {
-                desktopId: state?.activeDesktopId,
-                viewportW: window.innerWidth,
-                viewportH: window.innerHeight,
-                compact: true,
+        <DesktopContextMenu
+          x={menu.x}
+          y={menu.y}
+          canvasX={menu.canvasX}
+          canvasY={menu.canvasY}
+          item={menu.item}
+          selectedItems={items.filter(it => selected.has(it.id))}
+          activeDesktop={activeDesktop}
+          desktops={state?.desktops ?? []}
+          settings={settings}
+          isGridMode={isGridMode}
+          directDragOut={directDragOut}
+          sortBy={sortBy}
+          sortAsc={sortAsc}
+          clipboard={clipboardInfo}
+          onClose={() => setMenu(null)}
+          onOpenItem={target => {
+            void invoke("d0_open_item", { path: target.path }).catch(e => showToast(String(e)));
+          }}
+          onOpenWith={target => {
+            void invoke("d0_open_with_dialog", { path: target.path }).catch(e => showToast(String(e)));
+          }}
+          onOpenInTerminal={targetPath => {
+            void invoke("d0_open_in_terminal", { path: targetPath }).catch(e => showToast(String(e)));
+          }}
+          onRevealItem={target => {
+            void invoke("d0_reveal_item_in_explorer", { path: target.path }).catch(e =>
+              showToast(String(e))
+            );
+          }}
+          onShowProperties={target => {
+            void invoke("d0_show_item_properties", { path: target.path }).catch(e =>
+              showToast(String(e))
+            );
+          }}
+          onCutItems={targetItems => {
+            void writeItemsToClipboard(targetItems, true);
+          }}
+          onCopyItems={targetItems => {
+            void writeItemsToClipboard(targetItems, false);
+          }}
+          onCopyItemPaths={targetItems => {
+            void copyItemPaths(targetItems);
+          }}
+          onPaste={(cx, cy) => {
+            void pasteFromClipboard(cx, cy);
+          }}
+          onRenameItem={target => startRename(target)}
+          onDeleteItems={targetItems => {
+            void deleteSelectedItems(
+              targetItems.map(it => it.id),
+              false
+            );
+          }}
+          onNativeDragOut={targetItems => {
+            void invoke<DragOutResult>("d0_start_native_drag", {
+              paths: targetItems.map(it => it.path),
+              allowMove: false,
+              hideOnLeave: false,
+            }).then(res => showToast(`拖出: ${res.outcome} (${res.effect})`));
+          }}
+          onMoveItemsToDesktop={(targetItems, targetDesktopId) => {
+            void handleMoveItemsToDesktop(targetItems, targetDesktopId);
+          }}
+          onCreateNewEntry={(kind, cx, cy) => {
+            void handleCreateNewEntry(kind, cx, cy);
+          }}
+          onSortIcons={(nextSortBy, asc) => {
+            void handleSortIcons(nextSortBy, asc);
+          }}
+          onRefresh={() => {
+            void invoke("d0_rescan_desktop").then(() => showToast("已刷新桌面"));
+          }}
+          onChangeWallpaper={() => {
+            void invoke("d0_show_control_window");
+            if (activeDesktop) {
+              void emitTo("d0-control", "d0://focus-wallpaper-tab", {
+                desktopId: activeDesktop.id,
               });
-            }}
-          >
-            按网格整理图标
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              setDirectDragOut(v => !v);
-            }}
-          >
-            {directDragOut ? "✓ 拖动直接拖出到外部软件" : "拖动直接拖出到外部软件"}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              updateSetting({ autoHideTaskbar: !settings.autoHideTaskbar });
-            }}
-          >
-            {settings.autoHideTaskbar ? "✓ 自动隐藏系统任务栏" : "自动隐藏系统任务栏"}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              const nextAutoHide = !(settings.orbMode === "autoHide" || settings.autoHideHud);
-              updateSetting({ orbMode: nextAutoHide ? "autoHide" : "autoDim" });
-            }}
-          >
-            {settings.orbMode === "autoHide" || settings.autoHideHud
-              ? "✓ 悬浮球贴边自动隐藏"
-              : "悬浮球贴边自动隐藏"}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              const nextEnabled = !(settings.todo?.enabled ?? DEFAULT_TODO_SETTINGS.enabled);
-              updateSetting({ todo: { enabled: nextEnabled } });
-            }}
-          >
-            {(settings.todo?.enabled ?? DEFAULT_TODO_SETTINGS.enabled)
-              ? "✓ 显示桌面待办清单"
-              : "显示桌面待办清单"}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null);
-              const nextEnabled = !(settings.monitor?.enabled ?? DEFAULT_MONITOR_SETTINGS.enabled);
-              updateSetting({ monitor: { enabled: nextEnabled } });
-            }}
-          >
-            {(settings.monitor?.enabled ?? DEFAULT_MONITOR_SETTINGS.enabled)
-              ? "✓ 显示 CPU/内存/GPU 监测"
-              : "显示 CPU/内存/GPU 监测"}
-          </button>
-          <div className="d0-context-sep" />
-          <button
-            onClick={() => {
-              setMenu(null);
-              void invoke("d0_rescan_desktop").then(() => showToast("已刷新"));
-            }}
-          >
-            刷新 (F5)
-          </button>
-        </div>
+            }
+          }}
+          onOpenQuickMigrate={() => setQuickMigrateOpen(true)}
+          onMigrateDesktopFolder={() => {
+            if (activeDesktop) setMigratingDesktop(activeDesktop);
+          }}
+          onOpenDownloads={() => {
+            void openRecentDownloads();
+          }}
+          onOpenSettings={() => {
+            void invoke("d0_show_control_window");
+          }}
+          onCopyDesktopPath={() => {
+            if (activeDesktop) {
+              void invoke("d0_copy_desktop_path", { desktopId: activeDesktop.id });
+            }
+          }}
+          onRevealDesktopFolder={() => {
+            if (activeDesktop) {
+              void invoke("d0_reveal_desktop_folder", { desktopId: activeDesktop.id });
+            }
+          }}
+          onAlignGrid={() => {
+            if (!state?.activeDesktopId) return;
+            void invoke("d0_align_icons_to_grid", {
+              desktopId: state.activeDesktopId,
+              viewportW: window.innerWidth,
+              viewportH: window.innerHeight,
+              compact: true,
+            });
+          }}
+          onToggleDirectDragOut={() => setDirectDragOut(v => !v)}
+          onUpdateSetting={updateSetting}
+        />
       )}
 
       {conflictPrompt && (() => {

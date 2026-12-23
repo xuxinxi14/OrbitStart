@@ -509,6 +509,263 @@ pub fn copy_text_to_clipboard(_text: &str) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+pub fn copy_files_to_clipboard(paths: &[PathBuf], is_cut: bool) -> Result<(), String> {
+    use windows::core::w;
+    use windows::Win32::{
+        Foundation::{GlobalFree, HANDLE, POINT},
+        System::{
+            DataExchange::{
+                CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW,
+                SetClipboardData,
+            },
+            Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE, GMEM_ZEROINIT},
+        },
+        UI::Shell::DROPFILES,
+    };
+
+    const CF_HDROP: u32 = 15;
+    const DROPEFFECT_COPY: u32 = 1;
+    const DROPEFFECT_MOVE: u32 = 2;
+
+    if paths.is_empty() {
+        return Err("没有可复制的文件".to_string());
+    }
+
+    let mut wide_paths: Vec<u16> = Vec::new();
+    for p in paths {
+        let clean = strip_verbatim_prefix(p);
+        wide_paths.extend(clean.to_string_lossy().encode_utf16());
+        wide_paths.push(0);
+    }
+    wide_paths.push(0);
+
+    let header_size = std::mem::size_of::<DROPFILES>();
+    let total_bytes = header_size + wide_paths.len() * std::mem::size_of::<u16>();
+
+    unsafe {
+        OpenClipboard(None).map_err(|e| format!("打开剪贴板失败: {e}"))?;
+        let res = (|| -> Result<(), String> {
+            EmptyClipboard().map_err(|e| format!("清空剪贴板失败: {e}"))?;
+
+            let hdrop_mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, total_bytes)
+                .map_err(|e| format!("分配剪贴板内存失败: {e}"))?;
+            let ptr = GlobalLock(hdrop_mem);
+            if ptr.is_null() {
+                let _ = GlobalFree(Some(hdrop_mem));
+                return Err("锁定剪贴板内存失败".to_string());
+            }
+            let drop_files = DROPFILES {
+                pFiles: header_size as u32,
+                pt: POINT { x: 0, y: 0 },
+                fNC: false.into(),
+                fWide: true.into(),
+            };
+            std::ptr::write(ptr.cast::<DROPFILES>(), drop_files);
+            std::ptr::copy_nonoverlapping(
+                wide_paths.as_ptr(),
+                ptr.cast::<u8>().add(header_size).cast::<u16>(),
+                wide_paths.len(),
+            );
+            let _ = GlobalUnlock(hdrop_mem);
+            if let Err(err) = SetClipboardData(CF_HDROP, Some(HANDLE(hdrop_mem.0))) {
+                let _ = GlobalFree(Some(hdrop_mem));
+                return Err(format!("写入文件剪贴板失败: {err}"));
+            }
+
+            let fmt_effect = RegisterClipboardFormatW(w!("Preferred DropEffect"));
+            if fmt_effect != 0 {
+                if let Ok(heffect) =
+                    GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, std::mem::size_of::<u32>())
+                {
+                    let eptr = GlobalLock(heffect);
+                    if !eptr.is_null() {
+                        let effect = if is_cut {
+                            DROPEFFECT_MOVE
+                        } else {
+                            DROPEFFECT_COPY
+                        };
+                        std::ptr::write(eptr.cast::<u32>(), effect);
+                        let _ = GlobalUnlock(heffect);
+                        if SetClipboardData(fmt_effect, Some(HANDLE(heffect.0))).is_err() {
+                            let _ = GlobalFree(Some(heffect));
+                        }
+                    } else {
+                        let _ = GlobalFree(Some(heffect));
+                    }
+                }
+            }
+
+            Ok(())
+        })();
+        let _ = CloseClipboard();
+        res
+    }
+}
+
+#[cfg(not(windows))]
+pub fn copy_files_to_clipboard(_paths: &[PathBuf], _is_cut: bool) -> Result<(), String> {
+    Err("仅支持 Windows".to_string())
+}
+
+#[cfg(windows)]
+pub fn read_files_from_clipboard() -> Result<(Vec<PathBuf>, bool), String> {
+    use windows::core::w;
+    use windows::Win32::{
+        Foundation::HGLOBAL,
+        System::{
+            DataExchange::{
+                CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+                RegisterClipboardFormatW,
+            },
+            Memory::{GlobalLock, GlobalUnlock},
+        },
+        UI::Shell::{DragQueryFileW, HDROP},
+    };
+
+    const CF_HDROP: u32 = 15;
+    const DROPEFFECT_COPY: u32 = 1;
+    const DROPEFFECT_MOVE: u32 = 2;
+
+    unsafe {
+        if IsClipboardFormatAvailable(CF_HDROP).is_err() {
+            return Ok((Vec::new(), false));
+        }
+        OpenClipboard(None).map_err(|e| format!("打开剪贴板失败: {e}"))?;
+        let res = (|| -> Result<(Vec<PathBuf>, bool), String> {
+            let handle = match GetClipboardData(CF_HDROP) {
+                Ok(h) if !h.0.is_null() => h,
+                _ => return Ok((Vec::new(), false)),
+            };
+            let hdrop = HDROP(handle.0);
+            let count = DragQueryFileW(hdrop, 0xFFFF_FFFF, None);
+            let mut out = Vec::with_capacity(count as usize);
+            for idx in 0..count {
+                let len = DragQueryFileW(hdrop, idx, None);
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; (len + 1) as usize];
+                let copied = DragQueryFileW(hdrop, idx, Some(&mut buf));
+                if copied > 0 {
+                    let s = String::from_utf16_lossy(&buf[..copied as usize]);
+                    if !s.trim().is_empty() {
+                        out.push(PathBuf::from(s));
+                    }
+                }
+            }
+
+            let mut is_cut = false;
+            let fmt_effect = RegisterClipboardFormatW(w!("Preferred DropEffect"));
+            if fmt_effect != 0 && IsClipboardFormatAvailable(fmt_effect).is_ok() {
+                if let Ok(ehandle) = GetClipboardData(fmt_effect) {
+                    if !ehandle.0.is_null() {
+                        let ptr = GlobalLock(HGLOBAL(ehandle.0));
+                        if !ptr.is_null() {
+                            let effect = std::ptr::read_unaligned(ptr.cast::<u32>());
+                            is_cut =
+                                (effect & DROPEFFECT_MOVE) != 0 && (effect & DROPEFFECT_COPY) == 0;
+                            let _ = GlobalUnlock(HGLOBAL(ehandle.0));
+                        }
+                    }
+                }
+            }
+
+            Ok((out, is_cut))
+        })();
+        let _ = CloseClipboard();
+        res
+    }
+}
+
+#[cfg(not(windows))]
+pub fn read_files_from_clipboard() -> Result<(Vec<PathBuf>, bool), String> {
+    Ok((Vec::new(), false))
+}
+
+#[cfg(windows)]
+pub fn show_item_properties(path: &Path) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{SHObjectProperties, SHOP_FILEPATH};
+
+    let clean = strip_verbatim_prefix(path);
+    if !clean.exists() {
+        return Err(format!("路径不存在: {}", clean.display()));
+    }
+    let wide: Vec<u16> = clean.to_string_lossy().encode_utf16().chain([0]).collect();
+    let ok =
+        unsafe { SHObjectProperties(None, SHOP_FILEPATH, PCWSTR(wide.as_ptr()), PCWSTR::null()) };
+    if ok.as_bool() {
+        Ok(())
+    } else {
+        Err("无法打开 Windows 属性窗口".to_string())
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_item_properties(_path: &Path) -> Result<(), String> {
+    Err("仅支持 Windows".to_string())
+}
+
+#[cfg(windows)]
+pub fn open_with_dialog(path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let clean = strip_verbatim_prefix(path);
+    if !clean.exists() {
+        return Err(format!("路径不存在: {}", clean.display()));
+    }
+    std::process::Command::new("rundll32.exe")
+        .raw_arg(format!("shell32.dll,OpenAs_RunDLL {}", clean.display()))
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开“打开方式”对话框失败: {e}"))
+}
+
+#[cfg(not(windows))]
+pub fn open_with_dialog(_path: &Path) -> Result<(), String> {
+    Err("仅支持 Windows".to_string())
+}
+
+#[cfg(windows)]
+pub fn open_in_terminal(path: &Path) -> Result<(), String> {
+    let clean = strip_verbatim_prefix(path);
+    let target_dir = if clean.is_dir() {
+        clean
+    } else {
+        clean
+            .parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| "无法解析目标目录".to_string())?
+    };
+    if !target_dir.exists() {
+        return Err(format!("目录不存在: {}", target_dir.display()));
+    }
+    if std::process::Command::new("wt.exe")
+        .arg("-d")
+        .arg(&target_dir)
+        .spawn()
+        .is_ok()
+    {
+        return Ok(());
+    }
+    let escaped = target_dir.to_string_lossy().replace('\'', "''");
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoExit",
+            "-Command",
+            &format!("Set-Location -LiteralPath '{escaped}'"),
+        ])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开终端失败: {e}"))
+}
+
+#[cfg(not(windows))]
+pub fn open_in_terminal(_path: &Path) -> Result<(), String> {
+    Err("仅支持 Windows".to_string())
+}
+
+#[cfg(windows)]
 struct StaComGuard(bool);
 #[cfg(windows)]
 impl StaComGuard {

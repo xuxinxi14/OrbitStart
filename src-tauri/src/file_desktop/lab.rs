@@ -3230,6 +3230,231 @@ pub(crate) fn d0_rename_item(
     Ok(updated_id)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardFilesPayload {
+    pub paths: Vec<String>,
+    pub is_cut: bool,
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn d0_create_new_entry(
+    app: AppHandle,
+    rt: State<'_, Arc<LabRuntime>>,
+    desktop_id: String,
+    kind: String,
+    x: Option<f64>,
+    y: Option<f64>,
+    viewport_w: Option<f64>,
+    viewport_h: Option<f64>,
+) -> Result<super::store::CreatedDesktopEntry, String> {
+    let created = rt.store.create_new_entry(
+        &desktop_id,
+        &kind,
+        x,
+        y,
+        viewport_w.unwrap_or(1920.0),
+        viewport_h.unwrap_or(1080.0),
+    )?;
+    emit_state(&app);
+    Ok(created)
+}
+
+#[tauri::command]
+pub(crate) fn d0_sort_icons(
+    app: AppHandle,
+    rt: State<'_, Arc<LabRuntime>>,
+    desktop_id: String,
+    sort_by: String,
+    ascending: Option<bool>,
+    viewport_w: Option<f64>,
+    viewport_h: Option<f64>,
+) -> Result<LabStatePayload, String> {
+    let asc = ascending.unwrap_or(true);
+    rt.store.sort_desktop_items(
+        &desktop_id,
+        &sort_by,
+        asc,
+        viewport_w.unwrap_or(1920.0),
+        viewport_h.unwrap_or(1080.0),
+    )?;
+    let payload = rt.snapshot()?;
+    let _ = app.emit("d0://state-changed", &payload);
+    let label = match sort_by.as_str() {
+        "size" => "大小",
+        "type" => "项目类型",
+        "modified" => "修改日期",
+        _ => "名称",
+    };
+    emit_toast(
+        &app,
+        format!("已按{label}{}排列", if asc { "升序" } else { "降序" }),
+    );
+    Ok(payload)
+}
+
+#[tauri::command]
+pub(crate) fn d0_clipboard_set_files(
+    app: AppHandle,
+    paths: Vec<String>,
+    is_cut: bool,
+) -> Result<usize, String> {
+    let pbufs: Vec<PathBuf> = paths
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .collect();
+    if pbufs.is_empty() {
+        return Err("没有可写入剪贴板的有效文件".to_string());
+    }
+    let count = pbufs.len();
+    fs_ops::copy_files_to_clipboard(&pbufs, is_cut)?;
+    emit_toast(
+        &app,
+        if is_cut {
+            format!("已剪切 {count} 个项目（可粘贴到任意桌面或资源管理器）")
+        } else {
+            format!("已复制 {count} 个项目（可粘贴到任意桌面或资源管理器）")
+        },
+    );
+    Ok(count)
+}
+
+#[tauri::command]
+pub(crate) fn d0_clipboard_get_files() -> Result<ClipboardFilesPayload, String> {
+    let (paths, is_cut) = fs_ops::read_files_from_clipboard()?;
+    Ok(ClipboardFilesPayload {
+        paths: paths
+            .into_iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect(),
+        is_cut,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn d0_copy_text(
+    app: AppHandle,
+    text: String,
+    toast_msg: Option<String>,
+) -> Result<(), String> {
+    fs_ops::copy_text_to_clipboard(&text)?;
+    if let Some(msg) = toast_msg.filter(|m| !m.trim().is_empty()) {
+        emit_toast(&app, msg);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn d0_open_with_dialog(path: String) -> Result<(), String> {
+    fs_ops::open_with_dialog(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub(crate) fn d0_show_item_properties(app: AppHandle, path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("路径不存在: {path}"));
+    }
+    // Run on main UI thread so the modeless Windows Properties dialog stays alive cleanly.
+    app.run_on_main_thread(move || {
+        let _ = fs_ops::show_item_properties(&p);
+    })
+    .map_err(|e| format!("打开属性窗口失败: {e}"))
+}
+
+#[tauri::command]
+pub(crate) fn d0_open_in_terminal(path: String) -> Result<(), String> {
+    fs_ops::open_in_terminal(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub(crate) async fn d0_move_items_into_folder(
+    app: AppHandle,
+    rt: State<'_, Arc<LabRuntime>>,
+    desktop_id: String,
+    target_folder_id: String,
+    item_ids: Vec<String>,
+    copy_mode: Option<bool>,
+) -> Result<super::store::MoveIntoFolderReport, String> {
+    let store = rt.store.clone();
+    let is_copy = copy_mode.unwrap_or(false);
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        store.move_items_into_folder(&desktop_id, &target_folder_id, &item_ids, is_copy)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    emit_state(&app);
+    let done = report.moved + report.copied;
+    if done > 0 {
+        emit_toast(
+            &app,
+            format!(
+                "已{} {done} 个项目到「{}」",
+                if is_copy { "复制" } else { "移动" },
+                report.target_name
+            ),
+        );
+    } else if let Some(first_err) = report.errors.first() {
+        emit_toast(&app, format!("拖入文件夹失败: {first_err}"));
+    }
+    Ok(report)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn d0_show_native_context_menu(
+    app: AppHandle,
+    rt: State<'_, Arc<LabRuntime>>,
+    desktop_id: String,
+    item_paths: Vec<String>,
+    canvas_x: Option<f64>,
+    canvas_y: Option<f64>,
+    viewport_w: Option<f64>,
+    viewport_h: Option<f64>,
+    view_state: super::shell_menu::NativeMenuViewState,
+) -> Result<super::shell_menu::NativeContextMenuOutcome, String> {
+    let dir = rt.store.desktop_dir(&desktop_id)?;
+    let pbufs: Vec<PathBuf> = item_paths.into_iter().map(PathBuf::from).collect();
+    let (mut outcome, newly_created) = tauri::async_runtime::spawn_blocking(move || {
+        super::shell_menu::show_native_context_menu_blocking(dir, pbufs, view_state)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    if !newly_created.is_empty() {
+        let vw = viewport_w.unwrap_or(1920.0);
+        let vh = viewport_h.unwrap_or(1080.0);
+        if let Ok(Some(first)) = rt.store.place_existing_entries_near(
+            &desktop_id,
+            &newly_created,
+            canvas_x,
+            canvas_y,
+            vw,
+            vh,
+        ) {
+            if newly_created.len() == 1 && outcome.action == "shell" {
+                outcome.action = "created".to_string();
+                outcome.created_id = Some(first.id);
+                outcome.created_name = Some(first.name);
+            }
+        }
+    }
+
+    if outcome.shell_invoked || !newly_created.is_empty() {
+        emit_state(&app);
+        let app_delayed = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(650));
+            emit_state(&app_delayed);
+        });
+    }
+
+    Ok(outcome)
+}
+
 #[tauri::command]
 pub(crate) async fn d0_delete_items(
     app: AppHandle,
@@ -4598,6 +4823,16 @@ fn run_with_mode(store_mode: StoreMode, autotest: bool, we_autotest: bool, d1_au
             d0_dock_report_rect,
             d0_dock_drop_resource_at_cursor,
             d0_system_monitor_sample,
+            d0_create_new_entry,
+            d0_sort_icons,
+            d0_clipboard_set_files,
+            d0_clipboard_get_files,
+            d0_copy_text,
+            d0_open_with_dialog,
+            d0_show_item_properties,
+            d0_open_in_terminal,
+            d0_move_items_into_folder,
+            d0_show_native_context_menu,
         ])
         .setup(move |app| {
             let webview_dir = rt_setup.store.webview_data_dir();

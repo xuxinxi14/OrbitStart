@@ -560,30 +560,144 @@ textarea {
 .d0-context-menu {
   position: fixed;
   z-index: 50;
-  min-width: 180px;
+  min-width: 224px;
   padding: 5px;
   border-radius: 10px;
   color: #e2e8f0;
-  background: rgba(15, 23, 42, 0.95);
+  background: rgba(15, 23, 42, 0.96);
   border: 1px solid rgba(148, 163, 184, 0.3);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(16px);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  user-select: none;
 }
 
 .d0-context-menu button {
   text-align: left;
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 6px;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: 12.5px;
+  color: inherit;
+  cursor: pointer;
 }
 
-.d0-context-menu button:hover {
-  background: rgba(56, 189, 248, 0.22);
+.d0-context-menu button:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.2);
+}
+
+.d0-context-menu button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.d0-cm-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.d0-cm-row.primary {
+  font-weight: 600;
+}
+
+.d0-cm-row.danger {
+  color: #fca5a5;
+}
+
+.d0-cm-row.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.d0-cm-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+.d0-cm-check {
+  color: #38bdf8;
+}
+
+.d0-cm-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.d0-cm-shortcut {
+  font-size: 11px;
+  opacity: 0.56;
+  margin-left: 14px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.d0-cm-arrow {
+  opacity: 0.65;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.d0-cm-sub-wrap {
+  position: relative;
+}
+
+.d0-cm-sub-wrap.open > .d0-cm-row {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.d0-context-submenu {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 0;
+  min-width: 204px;
+  z-index: 60;
+}
+
+.d0-context-submenu.flip-left {
+  left: auto;
+  right: calc(100% + 4px);
+}
+
+.d0-icon.cut {
+  opacity: 0.5;
+  filter: grayscale(0.2);
+}
+
+.d0-icon.drop-target {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(125, 211, 252, 0.92);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 8px 20px rgba(0, 0, 0, 0.35);
+  transform: scale(1.04);
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.d0-folder-drop-pill {
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f0f9ff;
+  background: rgba(14, 116, 144, 0.94);
+  border: 1px solid rgba(125, 211, 252, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 25;
 }
 
 .d0-context-menu-sizes {

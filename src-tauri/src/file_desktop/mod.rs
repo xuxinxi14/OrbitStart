@@ -8,6 +8,8 @@ pub mod fs_ops;
 #[cfg(windows)]
 pub mod host;
 #[cfg(windows)]
+pub mod shell_menu;
+#[cfg(windows)]
 pub mod taskbar_ctrl;
 #[cfg(windows)]
 pub mod wallpaper;

@@ -197,6 +197,33 @@ pub enum LayoutMode {
     Free,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedDesktopEntry {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedIntoFolderRecord {
+    pub name: String,
+    pub dest_path: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveIntoFolderReport {
+    pub target_name: String,
+    pub moved: usize,
+    pub copied: usize,
+    pub skipped: usize,
+    pub moved_records: Vec<MovedIntoFolderRecord>,
+    pub errors: Vec<String>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum IconSize {
@@ -3065,6 +3092,398 @@ impl LabStore {
             );
         }
         tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn sort_desktop_items(
+        &self,
+        desktop_id: &str,
+        sort_by: &str,
+        ascending: bool,
+        viewport_w: f64,
+        viewport_h: f64,
+    ) -> Result<(), String> {
+        let _ = self.desktop_dir(desktop_id)?;
+        let settings = self.load_settings();
+        let (max_cols, max_rows) = Self::grid_dimensions(&settings, viewport_w, viewport_h);
+        let mut items = self.list_items(desktop_id)?;
+        if items.is_empty() {
+            return Ok(());
+        }
+
+        items.sort_by(|a, b| {
+            // Keep folders grouped first (standard Windows Explorer convention)
+            let dir_ord = b.is_dir.cmp(&a.is_dir);
+            if dir_ord != std::cmp::Ordering::Equal {
+                return dir_ord;
+            }
+            let primary = match sort_by {
+                "size" => a.size_bytes.cmp(&b.size_bytes),
+                "type" => a
+                    .ext
+                    .to_ascii_lowercase()
+                    .cmp(&b.ext.to_ascii_lowercase())
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+                "modified" => a.modified_ms.cmp(&b.modified_ms),
+                _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            };
+            let directed = if ascending {
+                primary
+            } else {
+                primary.reverse()
+            };
+            directed.then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+
+        let updates: Vec<(String, IconPosition)> = items
+            .into_iter()
+            .enumerate()
+            .map(|(idx, item)| {
+                let col = (idx as i32) / max_rows;
+                let row = (idx as i32) % max_rows;
+                let key = item
+                    .id
+                    .strip_prefix("file:")
+                    .unwrap_or(&item.id)
+                    .to_string();
+                (key, cell_to_position(col.min(max_cols - 1), row, &settings))
+            })
+            .collect();
+
+        let now = now_ms() as i64;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for (key, pos) in updates {
+            let _ = tx.execute(
+                "UPDATE file_desktop_items SET x = ?1, y = ?2, updated_at = ?3
+                 WHERE desktop_id = ?4 AND entry_key = ?5",
+                params![pos.x, pos.y, now, desktop_id, key],
+            );
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        self.append_event(
+            "sort_icons",
+            format!("desktop={desktop_id} sort={sort_by} asc={ascending}"),
+        );
+        Ok(())
+    }
+
+    pub fn create_new_entry(
+        &self,
+        desktop_id: &str,
+        kind: &str,
+        x: Option<f64>,
+        y: Option<f64>,
+        viewport_w: f64,
+        viewport_h: f64,
+    ) -> Result<CreatedDesktopEntry, String> {
+        let dir = self.desktop_dir(desktop_id)?;
+        if let Some(reason) = folder_offline_reason(&dir) {
+            return Err(reason);
+        }
+
+        let (is_dir, default_name, template_bytes): (bool, &str, Option<&[u8]>) = match kind {
+            "folder" => (true, "新建文件夹", None),
+            "txt" => (false, "新建文本文档.txt", Some(b"")),
+            "md" => (false, "新建文档.md", Some(b"")),
+            "rtf" => (
+                false,
+                "新建 RTF 文档.rtf",
+                Some(b"{\\rtf1\\ansi\\deff0}\r\n"),
+            ),
+            "html" => (
+                false,
+                "新建网页.html",
+                Some(
+                    "<!DOCTYPE html>\r\n<html lang=\"zh-CN\">\r\n<head>\r\n  <meta charset=\"UTF-8\">\r\n  <title>新建网页</title>\r\n</head>\r\n<body>\r\n  \r\n</body>\r\n</html>\r\n"
+                        .as_bytes(),
+                ),
+            ),
+            "ps1" => (false, "新建脚本.ps1", Some(b"")),
+            other => return Err(format!("不支持的新建类型: {other}")),
+        };
+
+        let dest = fs_ops::unique_dest_path(&dir, default_name);
+        if is_dir {
+            fs::create_dir(&dest).map_err(|e| format!("创建文件夹失败: {e}"))?;
+        } else {
+            fs::write(&dest, template_bytes.unwrap_or(b""))
+                .map_err(|e| format!("创建文件失败: {e}"))?;
+        }
+
+        let name = dest
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .ok_or_else(|| "无法获取新建项目名称".to_string())?;
+        let settings = self.load_settings();
+        let existing = self.list_items(desktop_id).unwrap_or_default();
+        let vw = viewport_w.max(320.0);
+        let vh = viewport_h.max(240.0);
+        let (max_cols, max_rows) = Self::grid_dimensions(&settings, vw, vh);
+        let desired_x = x.unwrap_or(20.0).clamp(8.0, (vw - 110.0).max(8.0));
+        let desired_y = y.unwrap_or(48.0).clamp(8.0, (vh - 110.0).max(8.0));
+
+        let pos = if settings.layout_mode == LayoutMode::Grid {
+            let mut occupied: HashSet<(i32, i32)> = HashSet::new();
+            for it in &existing {
+                if it.id == format!("file:{name}") {
+                    continue;
+                }
+                let cell =
+                    snap_to_nearest_free_cell(it.x, it.y, &occupied, max_cols, max_rows, &settings);
+                occupied.insert(cell);
+            }
+            let (col, row) = snap_to_nearest_free_cell(
+                desired_x, desired_y, &occupied, max_cols, max_rows, &settings,
+            );
+            cell_to_position(col, row, &settings)
+        } else {
+            IconPosition {
+                x: desired_x,
+                y: desired_y,
+            }
+        };
+
+        let fid = query_file_identity(&dest);
+        let sz = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+        let now = now_ms() as i64;
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO file_desktop_items
+             (desktop_id, entry_key, is_ref, x, y, volume_serial, file_index, file_size, updated_at)
+             VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(desktop_id, entry_key) DO UPDATE SET
+                x = excluded.x,
+                y = excluded.y,
+                volume_serial = COALESCE(excluded.volume_serial, volume_serial),
+                file_index = COALESCE(excluded.file_index, file_index),
+                file_size = excluded.file_size,
+                updated_at = excluded.updated_at",
+            params![
+                desktop_id,
+                name,
+                pos.x,
+                pos.y,
+                fid.map(|f| f.volume_serial as i64),
+                fid.map(|f| f.file_index as i64),
+                sz as i64,
+                now
+            ],
+        )
+        .map_err(|e| format!("记录新建项目位置失败: {e}"))?;
+        drop(conn);
+
+        self.append_event("item_create", format!("{desktop_id}: {name} (kind={kind})"));
+        Ok(CreatedDesktopEntry {
+            id: format!("file:{name}"),
+            name,
+            path: fs_ops::strip_verbatim_prefix(&dest)
+                .to_string_lossy()
+                .to_string(),
+            is_dir,
+        })
+    }
+
+    pub fn place_existing_entries_near(
+        &self,
+        desktop_id: &str,
+        names: &[String],
+        x: Option<f64>,
+        y: Option<f64>,
+        viewport_w: f64,
+        viewport_h: f64,
+    ) -> Result<Option<CreatedDesktopEntry>, String> {
+        if names.is_empty() {
+            return Ok(None);
+        }
+        let dir = self.desktop_dir(desktop_id)?;
+        let settings = self.load_settings();
+        let existing = self.list_items(desktop_id).unwrap_or_default();
+        let vw = viewport_w.max(320.0);
+        let vh = viewport_h.max(240.0);
+        let (max_cols, max_rows) = Self::grid_dimensions(&settings, vw, vh);
+        let desired_x = x.unwrap_or(20.0).clamp(8.0, (vw - 110.0).max(8.0));
+        let desired_y = y.unwrap_or(48.0).clamp(8.0, (vh - 110.0).max(8.0));
+
+        let new_set: HashSet<&str> = names.iter().map(|s| s.as_str()).collect();
+        let mut occupied: HashSet<(i32, i32)> = HashSet::new();
+        for it in &existing {
+            let key = it.id.strip_prefix("file:").unwrap_or(&it.id);
+            if new_set.contains(key) {
+                continue;
+            }
+            let cell =
+                snap_to_nearest_free_cell(it.x, it.y, &occupied, max_cols, max_rows, &settings);
+            occupied.insert(cell);
+        }
+
+        let now = now_ms() as i64;
+        let mut first_created: Option<CreatedDesktopEntry> = None;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for (idx, name) in names.iter().enumerate() {
+            let full = dir.join(name);
+            if !full.exists() {
+                continue;
+            }
+            let pos = if settings.layout_mode == LayoutMode::Grid {
+                let (col, row) = snap_to_nearest_free_cell(
+                    desired_x, desired_y, &occupied, max_cols, max_rows, &settings,
+                );
+                occupied.insert((col, row));
+                cell_to_position(col, row, &settings)
+            } else {
+                IconPosition {
+                    x: (desired_x + (idx as f64) * 24.0).clamp(8.0, (vw - 110.0).max(8.0)),
+                    y: (desired_y + (idx as f64) * 24.0).clamp(8.0, (vh - 110.0).max(8.0)),
+                }
+            };
+            let fid = query_file_identity(&full);
+            let meta = fs::metadata(&full).ok();
+            let sz = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+            let _ = tx.execute(
+                "INSERT INTO file_desktop_items
+                 (desktop_id, entry_key, is_ref, x, y, volume_serial, file_index, file_size, updated_at)
+                 VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(desktop_id, entry_key) DO UPDATE SET
+                    x = excluded.x,
+                    y = excluded.y,
+                    volume_serial = COALESCE(excluded.volume_serial, volume_serial),
+                    file_index = COALESCE(excluded.file_index, file_index),
+                    file_size = excluded.file_size,
+                    updated_at = excluded.updated_at",
+                params![
+                    desktop_id,
+                    name,
+                    pos.x,
+                    pos.y,
+                    fid.map(|f| f.volume_serial as i64),
+                    fid.map(|f| f.file_index as i64),
+                    sz as i64,
+                    now
+                ],
+            );
+            if first_created.is_none() {
+                first_created = Some(CreatedDesktopEntry {
+                    id: format!("file:{name}"),
+                    name: name.clone(),
+                    path: fs_ops::strip_verbatim_prefix(&full)
+                        .to_string_lossy()
+                        .to_string(),
+                    is_dir,
+                });
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(first_created)
+    }
+
+    pub fn move_items_into_folder(
+        &self,
+        desktop_id: &str,
+        target_folder_id: &str,
+        item_ids: &[String],
+        copy_mode: bool,
+    ) -> Result<MoveIntoFolderReport, String> {
+        let dir = self.desktop_dir(desktop_id)?;
+        if let Some(reason) = folder_offline_reason(&dir) {
+            return Err(reason);
+        }
+        let all_items = self.list_items(desktop_id)?;
+        let target_item = all_items
+            .iter()
+            .find(|it| it.id == target_folder_id)
+            .ok_or_else(|| "目标文件夹不存在".to_string())?;
+        if !target_item.is_dir {
+            return Err("目标项目不是文件夹".to_string());
+        }
+        let target_dir = fs_ops::strip_verbatim_prefix(Path::new(&target_item.path));
+        if !target_dir.exists() || !target_dir.is_dir() {
+            return Err(format!("目标文件夹不可访问: {}", target_dir.display()));
+        }
+
+        let mut moved = 0usize;
+        let mut copied = 0usize;
+        let mut skipped = 0usize;
+        let mut moved_records = Vec::new();
+        let mut removed_keys = Vec::new();
+        let mut errors = Vec::new();
+
+        for item_id in item_ids {
+            if item_id == target_folder_id {
+                skipped += 1;
+                continue;
+            }
+            let Some(item) = all_items.iter().find(|it| &it.id == item_id) else {
+                skipped += 1;
+                continue;
+            };
+            if item.is_ref {
+                skipped += 1;
+                continue;
+            }
+            let src = fs_ops::strip_verbatim_prefix(Path::new(&item.path));
+            if !src.exists() {
+                skipped += 1;
+                continue;
+            }
+            let res = if copy_mode {
+                fs_ops::copy_entry_keep_both(&src, &target_dir, &item.name)
+            } else {
+                fs_ops::move_entry_keep_both(&src, &target_dir, &item.name)
+            };
+            match res {
+                Ok((dest_path, _bytes)) => {
+                    if copy_mode {
+                        copied += 1;
+                    } else {
+                        moved += 1;
+                        self.invalidate_icon_cache_for(&src);
+                        if let Some(key) = item_id.strip_prefix("file:") {
+                            removed_keys.push(key.to_string());
+                        }
+                        moved_records.push(MovedIntoFolderRecord {
+                            name: item.name.clone(),
+                            dest_path: fs_ops::strip_verbatim_prefix(&dest_path)
+                                .to_string_lossy()
+                                .to_string(),
+                        });
+                    }
+                }
+                Err(err) => {
+                    errors.push(format!("{}: {err}", item.name));
+                }
+            }
+        }
+
+        if !removed_keys.is_empty() {
+            let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            for key in &removed_keys {
+                let _ = tx.execute(
+                    "DELETE FROM file_desktop_items WHERE desktop_id = ?1 AND entry_key = ?2",
+                    params![desktop_id, key],
+                );
+            }
+            let _ = tx.commit();
+        }
+
+        self.append_event(
+            "drop_into_folder",
+            format!(
+                "desktop={desktop_id} target={} copy={copy_mode} moved={moved} copied={copied} skipped={skipped}",
+                target_item.name
+            ),
+        );
+
+        Ok(MoveIntoFolderReport {
+            target_name: target_item.name.clone(),
+            moved,
+            copied,
+            skipped,
+            moved_records,
+            errors,
+        })
     }
 
     pub fn rename_item(

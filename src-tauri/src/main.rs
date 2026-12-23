@@ -11121,7 +11121,17 @@ pub fn run() {
             file_desktop::lab::d0_dock_remove_resource,
             file_desktop::lab::d0_dock_report_rect,
             file_desktop::lab::d0_dock_drop_resource_at_cursor,
-            file_desktop::lab::d0_system_monitor_sample
+            file_desktop::lab::d0_system_monitor_sample,
+            file_desktop::lab::d0_create_new_entry,
+            file_desktop::lab::d0_sort_icons,
+            file_desktop::lab::d0_clipboard_set_files,
+            file_desktop::lab::d0_clipboard_get_files,
+            file_desktop::lab::d0_copy_text,
+            file_desktop::lab::d0_open_with_dialog,
+            file_desktop::lab::d0_show_item_properties,
+            file_desktop::lab::d0_open_in_terminal,
+            file_desktop::lab::d0_move_items_into_folder,
+            file_desktop::lab::d0_show_native_context_menu
         ])
         .setup(|app| {
             let settings = initialize_database().map_err(std::io::Error::other)?;
