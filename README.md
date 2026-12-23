@@ -6,17 +6,17 @@
 
 <div align="center">
 
-**A local-first resource workspace for Windows.**
+**桌面太乱？那是因为桌面太好用了——所以我给你无限个独立桌面。**
 
-把应用、网址、文件、文件夹、脚本和工作区集中到一个围绕真实任务组织的 Windows 本地工作台。
+面向 Windows 的本地优先多桌面与任务工作台：集 **Orbit Desktop 无限多桌面**、**macOS 风格 Orbit Dock**、**统一资源中心**、**一键工作区编排**、**桌面待办 & 性能监测 HUD** 与 **全主题实时联动** 于一体。
 
-[![Version](https://img.shields.io/badge/version-0.9.1-2f81f7)](https://github.com/xuxinxi14/OrbitStart/releases)
-![Platform](https://img.shields.io/badge/platform-Windows-0078d4)
+[![Version](https://img.shields.io/badge/version-1.0.0-2f81f7)](https://github.com/xuxinxi14/OrbitStart/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4)
 ![Tauri](https://img.shields.io/badge/Tauri-2.x-24c8db)
 ![React](https://img.shields.io/badge/React-18-61dafb)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-[下载最新版](https://github.com/xuxinxi14/OrbitStart/releases) · [查看更新日志](#080-更新内容) · [开发者构建](#本地开发)
+[下载 v1.0.0 正式版](https://github.com/xuxinxi14/OrbitStart/releases/latest) · [查看 v1.0.0 更新内容](#v100-更新内容) · [详细发行说明](docs/RELEASE_NOTES_1.0.0.md) · [本地开发](#本地开发)
 
 </div>
 
@@ -24,806 +24,208 @@
 
 ## OrbitStart 是什么？
 
-OrbitStart 是一个面向 Windows 的本地资源工作台。
+OrbitStart 是一款面向 **Windows 10 / 11** 的**完全本地离线、开源免费**的多桌面与资源工作台。
 
-它不只是一个应用启动器，也不只是浏览器书签管理器。OrbitStart 希望把日常任务中分散在桌面、开始菜单、浏览器、文件夹和脚本目录里的入口，统一整理成一个可搜索、可分组、可扩展的个人工作空间。
+它不只是应用启动器，也不只是浏览器书签管理器——在 **1.0 正式版** 中，OrbitStart 同时解决了两个日常高频痛点：
 
-你可以在 OrbitStart 中管理：
+1. **桌面越用越乱，却舍不得放弃桌面的顺手**：
+   OrbitStart 内置 **Orbit Desktop 多桌面工作空间**，一口气给你多个彼此隔离的真实文件桌面（工作、学习、剪辑、科研、临时草稿……），每张桌面独立文件夹、独立图标布局、独立静态或 **Wallpaper Engine 动态壁纸**，还能保留 Windows 原生经典右键菜单（含所有第三方软件联动）、拖出文件到浏览器/微信上传、拖入桌面文件夹等原生交互。
+2. **干同一件事要翻半天程序、文件夹和网页**：
+   通过**统一资源中心**（支持扫描 C 盘与 Microsoft Store / MSIX 应用并自动过滤系统杂项）与**图形化工作区**，把应用、网页、文件、脚本和窗口布局编排成一套流程，一键拉起整个专注环境。
 
-* Windows 应用和快捷方式
-* 本地文件与文件夹
-* 网站和在线工具
-* PowerShell、批处理等脚本
-* 常用命令和动作入口
-* 由多个步骤组成的工作区
-* 与资源关联的说明、状态和操作记录
-* Obsidian 笔记与任务索引
-
-OrbitStart 的核心目标不是简单地“打开一个程序”，而是帮助你快速进入一个完整的任务环境。
-
-例如：
-
-* 开始剪辑时，同时打开 Premiere Pro、素材目录、音效网站和项目文件夹。
-* 开始编程时，同时打开 VS Code、项目仓库、API 文档和本地服务。
-* 开始学习时，快速进入课件、笔记、题库、翻译工具和课程网页。
-* 开始科研时，打开文献管理器、数据库网站、论文目录和分析脚本。
-
-
-<img width="959" height="614" alt="image" src="https://github.com/user-attachments/assets/3871c37a-e099-406a-b8f4-dcdcc9271b17" />
-
----
-
-## 为什么开发 OrbitStart？
-
-Windows 已经提供了桌面、开始菜单、任务栏和文件资源管理器，浏览器也提供了书签系统，但这些入口彼此独立。
-
-长期使用后，常见的问题包括：
-
-* 桌面快捷方式越来越多，难以长期整理。
-* 开始菜单适合启动应用，但不适合围绕项目组织资源。
-* 浏览器书签只能管理网页，无法统一管理本地文件和程序。
-* 文件夹可以存放文件，却不能直接表达一个任务需要启动哪些应用和网站。
-* 普通启动器更强调即时搜索，不一定适合维护长期工作流。
-* 同一个任务往往需要多个应用、文件夹、网页和脚本配合使用。
-
-OrbitStart 尝试提供一个统一入口，让资源围绕“我要完成什么任务”来组织，而不是继续分散在不同系统中。
+<img width="959" height="614" alt="OrbitStart 主界面" src="https://github.com/user-attachments/assets/3871c37a-e099-406a-b8f4-dcdcc9271b17" />
 
 ---
 
 ## 下载与安装
 
-普通用户可以直接从 GitHub Releases 下载 Windows 安装包。
+普通用户可直接从 GitHub Releases 下载 Windows 签名安装包，无需安装 Node.js 或 Rust。
 
 ### 安装步骤
 
-1. 打开 [GitHub Releases](https://github.com/xuxinxi14/OrbitStart/releases)。
-
-2. 下载最新版 Windows x64 安装包：
+1. 打开 [GitHub Releases 最新版页面](https://github.com/xuxinxi14/OrbitStart/releases/latest)。
+2. 下载 Windows x64 安装包：
 
    ```text
-   OrbitStart_0.9.1_x64-setup.exe
+   OrbitStart_1.0.0_x64-setup.exe
    ```
 
-3. 运行安装程序并按提示完成安装。
-
-普通用户不需要预先安装 Node.js、Rust、Tauri 或其他开发环境。
+3. 运行安装程序按提示完成安装（旧版本用户可直接覆盖安装，所有数据完整保留）。
 
 ### 自动更新
 
-OrbitStart 已接入 Tauri 自动更新机制。
-
-安装正式版本后，应用可以通过仓库中的更新清单检查新版本，并获取对应的 Windows 安装包。
+OrbitStart 已接入 Tauri 签名自动更新机制（基于 `latest.json` 与 `.sig` 签名校验）。安装正式版本后，可随时前往 **「设置 → 关于 → 检查更新」** 一键升级到最新版。
 
 ---
 
-## 核心功能
+## v1.0.0 核心亮点
 
-### 统一资源管理
+### 1. Orbit Desktop：无限个独立文件桌面
 
-OrbitStart 使用统一的资源模型管理不同类型的入口：
+- **多套真实文件桌面**：自由新建空白桌面或挂载已有本地文件夹，每张桌面独立存放文件与坐标，互不干扰。
+- **原生桌面图标无痕屏蔽**：启动 Orbit Desktop 时自动隐藏原生 Windows 桌面图标（隐藏/切回原生桌面或退出软件时自动恢复），并在 Wallpaper Engine 退出后自动接管壁纸，不穿帮、无静态残影。
+- **每桌面独立静态 / 动态壁纸**：支持系统壁纸、本地图片、纯色背景以及 **Wallpaper Engine 动态壁纸**，不同桌面各绑各的壁纸，秒速切换。
+- **桌面路径栏、快速迁移 & 整桌迁出 C 盘**：
+  - 桌面左上角实时显示当前桌面真实目录，点击即可一键复制路径；
+  - 内置**快速迁移窗口**，同屏展示 Windows 原桌面与所有虚拟桌面，支持拖拽与框选批量搬运文件；
+  - 支持**整桌位置迁移**，一键将桌面目录迁出 C 盘至 D/E 盘，文件、图标坐标、壁纸与 Dock 配置无损带走。
 
-| 类型  | 示例                         |
-| --- | -------------------------- |
-| 应用  | VS Code、Excel、Photoshop、微信 |
-| 文件  | 表格、课件、论文、项目文件              |
-| 文件夹 | 项目目录、素材库、数据目录              |
-| 网站  | GitHub、ChatGPT、PubMed、课程平台 |
-| 脚本  | PowerShell、BAT 等本地脚本       |
-| 动作链 | 按顺序执行多个启动步骤                |
+### 2. 原生 Windows 桌面级操作完整还原
 
-每个资源都可以设置：
+- **Windows 经典 Shell 右键菜单（全量还原第三方联动）**：直接调用 Win32 `IContextMenu / IContextMenu2 / IContextMenu3`，完整还原系统与本机全部第三方软件右键项（如 7-Zip、Notepad++、VS Code、夸克/百度/迅雷网盘、QQ 发送、Defender 扫描、终端、新建文档、属性等），并无缝融合 OrbitStart 多桌面、查看、排序与壁纸管理入口。
+- **拖出到外部软件 / 浏览器网站快速上传**：直接从 Orbit Desktop 将文件拖向浏览器上传框、微信/QQ、资源管理器或系统任务栏悬停切窗，自动交接给 Windows OLE 原生拖放。
+- **拖入桌面文件夹与肌肉记忆快捷键**：
+  - 单选/多选拖到桌面任意文件夹图标上，默认**移动**进该文件夹（拖动时按住 `Ctrl` 切换为**复制**），自动防自身套娃与同名覆盖；
+  - 完整接入 Windows 系统文件剪贴板（`CF_HDROP`），`Ctrl+X / C / V` 与资源管理器双向互通；
+  - 支持 `Shift+点击` 连选、方向键 `↑ ↓ ← →` 空间导航、键入首字母快选、`F2` 内联重命名、`Enter` 打开、`Alt+Enter` 原生属性弹窗与 `Ctrl+Z` 轻量撤销。
 
-* 标题和说明
-* 目标路径或网址
-* 启动参数
-* 别名
-* 标签
-* 所属分组
-* 子目录
-* 图标与强调色
-* 收藏状态
+### 3. macOS 风格常用栏（Orbit Dock）
 
+- 支持**全局共享**或**每桌面独立配置**，支持上下左右四向停靠、图标大小与悬停放大倍率调节。
+- 支持固定「此电脑」「回收站」、最右端一键展开资源中心卡片抽屉、两项叠放自动建文件夹。
+- 支持直接从**资源中心**拖拽、右键或一键固定应用、网页与文件到 Orbit Dock。
 
----
+### 4. 桌面待办清单 & CPU / 内存 / GPU 监测 HUD
 
-### 搜索与快速启动
+- **桌面待办清单小组件**：支持快速敲回车添加、优先级、置顶、截止日期、标签、子任务与搜索过滤，与主窗口任务清单实时双向同步，支持透明度/字号/配色调节与一键隐藏。
+- **性能监测 HUD**：实时监测 CPU、内存与 GPU 占用率，支持逐项开关、字号、布局、文字不透明度与背景透明度调节；背景调至 `0%` 时切换为无边框纯字浮层，极简贴合壁纸。
 
-OrbitStart 支持从统一搜索入口查找本地资源和插件结果。
+### 5. 全主题实时联动
 
-搜索范围包括：
+内置基础深浅色、Atelier 纸感系列，以及 **Local Galaxy（深空星河）**、**Zentou Wireframe（手绘草图）**、**People's Platform（新粗野主义）**、**Creative Mode（复古海报）**、**Aurora Focus** 等多套主题。
 
-* 资源名称
-* 路径和网址
-* 别名
-* 标签
-* 分组
-* 子目录
-* 插件提供的搜索结果
-
-搜索系统包含匹配评分、最近使用权重和拼音首字母等辅助逻辑，方便在资源数量较多时快速定位目标。
+切换主题时不仅主窗口变色，桌面上的 **Orbit Dock、待办清单、性能监测 HUD、路径栏与悬浮球菜单** 全部实时跟随换装，同时完整保留你自定义的透明度。
 
 <p align="center">
-  <img width="493" alt="OrbitStart Workspace Graph" src="https://github.com/user-attachments/assets/c43d33ef-4615-45a0-9c67-3749f5720a52" />
+  <img width="712" alt="OrbitStart Local Galaxy 主题" src="https://github.com/user-attachments/assets/c1b1466c-b30e-4464-a105-94b0bf63300c" />
+</p>
+
+<p align="center">
+  <img width="900" alt="OrbitStart Theme Studio" src="https://github.com/user-attachments/assets/e0eeb14e-0080-4fbf-92b2-4927b943cc23" />
+</p>
+
+### 6. 原生应用扫描升级（C 盘 & 微软商店全覆盖）
+
+- 通过 Win32 COM 原生枚举 `shell:AppsFolder`，支持直接装在 C 盘以及 ChatGPT 等 **Microsoft Store / MSIX** 应用的自动发现、原生启动与高清图标提取，并补充公共桌面 / OneDrive 桌面与注册表 `App Paths` 扫描。
+- 支持 Chrome / Edge 书签批量扫描与拖拽导入；内置**智能默认过滤**，自动识别并默认隐藏“获取帮助、反馈中心、放大镜、讲述人”等纯系统内置杂项。
+
+<p align="center">
+  <img width="420" alt="OrbitStart 导入预览" src="https://github.com/user-attachments/assets/ead9c276-3c63-4275-8fda-4524d3928bdf" />
 </p>
 
 ---
 
-### 分组与层级子目录
-
-除了普通分组外，OrbitStart 还支持在分组内部建立多层子目录。
-
-例如：
-
-```text
-开发工具
-├── 编辑器
-│   ├── VS Code
-│   └── WebStorm
-├── 数据库
-│   ├── DBeaver
-│   └── RedisInsight
-└── 调试工具
-    ├── Postman
-    └── DevTools
-```
-
-当前支持：
-
-* 多层子目录
-* 子目录折叠和展开
-* 子目录搜索与选择
-* 子目录排序
-* 层级之间拖拽调整
-* 将资源拖入指定分组或子目录
-* 为分组和子目录设置快捷键
-* 批量选择和批量管理资源
-
-这种设计保留了 OrbitStart 原有的标签式管理体验，同时提供比单层标签更清晰的收纳能力。
-
----
-
-### 拖拽导入
-
-你可以将 Windows 文件或文件夹直接拖入 OrbitStart。
-
-拖入时，OrbitStart 会根据目标区域将资源添加到对应分组，减少手动填写路径的操作。
-
-同时支持扫描和导入：
-
-* 桌面快捷方式
-* 开始菜单快捷方式
-* Chrome 书签
-* Edge 书签
-
-导入流程支持预览、筛选和批量提交。
-
-对于大量资源，界面会采用渐进式渲染，避免一次性加载过多项目造成明显阻塞。
-
----
-
-### 收藏、最近使用与启动统计
-
-资源可以被标记为收藏，并记录启动行为。
-
-OrbitStart 可以保存：
-
-* 收藏状态
-* 启动次数
-* 最近启动时间
-* 自定义排序
-
-这些信息可以用于快速访问常用资源，也可以辅助搜索结果排序。
-
----
-
-## 工作区系统
-
-工作区是 OrbitStart 当前最重要的能力之一。
-
-一个工作区可以包含多个启动步骤，用来描述完成某个任务时需要打开的全部资源。
-
-例如，一个“视频剪辑”工作区可以包含：
-
-```text
-启动视频剪辑工作区
-├── 打开 Premiere Pro
-├── 打开 Photoshop
-├── 打开项目素材文件夹
-├── 打开音效网站
-└── 恢复应用窗口位置
-```
-
-### 支持的步骤类型
-
-工作区步骤可以是：
-
-* OrbitStart 已有资源
-* 应用
-* 网站
-* 文件夹
-* 文件
-* 脚本
-* 等待步骤
-
-### 启动控制
-
-每个步骤可以配置：
-
-* 启动顺序
-* 启动参数
-* 工作目录
-* 启动延时
-* 是否启用
-* 失败后继续或停止
-* 前置依赖
-* 防止重复启动
-
-### 等待条件
-
-等待步骤可以用于处理应用启动速度不同的问题。
-
-当前可配置的等待条件包括：
-
-* 等待指定时间
-* 等待进程出现
-* 等待端口可用
-* 等待文件或路径出现
-* 等待网址可访问
-* 设置超时时间
-
-### 脚本步骤
-
-工作区支持添加：
-
-* BAT 脚本
-* PowerShell 脚本
-* 内联脚本内容
-* 外部脚本文件
-
----
-
-## 图形化工作区编辑器
-
-OrbitStart 提供图形化工作区编辑模式，用节点和连接关系展示启动流程。
-
-图形模式以“启动工作区”为根节点，各个步骤可以根据依赖关系形成不同分支。
-
-当前支持：
-
-* 图形视图
-* 卡片视图
-* 列表视图
-* 节点依赖关系
-* 自动布局
-* 缩放
-* 平移
-* 一键适应画布
-* 画布锁定
-* 全屏编辑
-* 节点右键操作
-* 节点复制与粘贴
-* 明暗主题自动适配
-
-相比单纯的线性步骤列表，图形模式更适合表达：
-
-* 多条并行启动路径
-* 前后依赖关系
-* 脚本与应用之间的关系
-* 复杂工作流的整体结构
-
-<img width="957" height="612" alt="image" src="https://github.com/user-attachments/assets/d257a01b-292d-4279-8802-4878764c2031" />
-
-
----
-
-## 窗口布局捕获
-
-工作区可以读取当前正在运行的应用窗口，并记录窗口位置和大小。
-
-可记录的信息包括：
-
-* 进程名称
-* 窗口标题
-* 可执行文件路径
-* 窗口横纵坐标
-* 窗口宽度与高度
-* 最大化状态
-* 窗口置顶状态
-
-你可以把当前桌面上的应用布局导入工作区，在下次启动工作区时尝试恢复对应的窗口排列。
-
----
-
-## 全局快捷键
-
-OrbitStart 支持全局快捷键。
-
-可以用于：
-
-* 唤醒 OrbitStart
-* 打开命令搜索
-* 切换到指定分组
-* 打开指定子目录
-* 启动指定工作区
-
-即使 OrbitStart 主窗口处于隐藏状态，也可以通过已注册的快捷键快速进入任务环境。
-
-默认全局快捷键为：
-
-```text
-Ctrl + Alt + Space
-```
-
-快捷键可以在设置中修改。
-
----
-
-## 悬浮球
-
-OrbitStart 提供独立的桌面悬浮球模式。
-
-悬浮球可以长期停留在桌面边缘，用来快速打开 OrbitStart 或执行常用操作。
-
-当前支持：
-
-* 窗口置顶
-* 拖拽移动
-* 自动吸附屏幕边缘
-* 多显示器位置适配
-* 自定义尺寸
-* 自定义透明度
-* 鼠标悬停展开
-* 自定义展开延时
-* 主窗口隐藏时显示
-* 快捷操作菜单
-* 全屏环境规避选项
-* 记忆上次位置
-
-悬浮球快捷菜单可用于进入：
-
-* 搜索
-* 工作区
-* 最近使用
-* 添加资源
-* 设置
-
----
-
-## 右侧工作台
-
-OrbitStart 主界面提供可展开和收起的右侧工作台。
-
-工作台可以展示：
-
-* 当前状态
-* 常用工作区
-* 常用操作
-* 通知信息
-* 资源统计
-
-用户可以在设置中分别控制这些区域是否显示。
-
----
-
-## Trip：与资源关联的说明和状态
-
-OrbitStart 支持为资源附加 Trip 信息。
-
-Trip 可以理解为与某个资源直接关联的短笔记、操作说明、状态记录或参考内容。
-
-例如，你可以为一个项目文件夹记录：
-
-* 启动项目需要先执行的命令
-* 当前开发进度
-* 常见问题
-* 服务器地址
-* 下次需要处理的事项
-
-Trip 支持以下分类：
-
-* 快捷说明
-* 工作流
-* 普通笔记
-* 状态
-* 参考资料
-
-也支持以下状态：
-
-* 待处理
-* 进行中
-* 已完成
-* 需要更新
-
-Trip 可以被固定，也可以跨资源搜索。
-
----
-
-## Obsidian 集成
-
-OrbitStart 可以索引本地 Obsidian Vault 中的 Markdown 笔记和复选框任务。
-
-当前支持：
-
-* 添加本地 Vault
-* 扫描 Markdown 笔记
-* 建立笔记索引
-* 提取复选框任务
-* 搜索笔记和任务
-* 查看笔记标签
-* 收藏笔记
-* 通过 Obsidian 协议打开原始笔记
-* 修改任务完成状态
-* 将任务状态同步回 Markdown 文件
-* 使用独立 Todo 窗口查看任务
-* Todo 窗口置顶
-
-所有索引和配置均保存在本地。
-
-<img width="962" height="613" alt="image" src="https://github.com/user-attachments/assets/c0c85799-1990-4fd1-96a1-eb9126d3d13e" />
-
-
----
-
-## 插件系统
-
-OrbitStart 使用 Manifest 驱动的插件结构。
-
-插件通过 `plugin.json` 声明：
-
-* 插件 ID
-* 名称
-* 版本
-* 描述
-* 权限
-* 命令数量
-* 搜索 Provider
-* 主题
-* 自定义视图
-
-示例：
-
-```json
-{
-  "id": "example-plugin",
-  "name": "Example Plugin",
-  "version": "0.1.0",
-  "description": "An OrbitStart plugin.",
-  "enabled": true,
-  "permissions": [
-    {
-      "id": "ui:toast",
-      "label": "显示通知",
-      "risk": "low"
-    }
-  ],
-  "contributes": {
-    "commands": 1,
-    "searchProviders": 0,
-    "themes": 0,
-    "views": 0
-  }
-}
-```
-
-### 当前插件能力
-
-插件目前可以贡献：
-
-* 命令
-* 搜索结果
-* 通知
-* 本地插件存储
-* 自定义视图
-* 与 OrbitStart 资源目录交互的受限能力
-
-插件运行事件会写入本地日志。
-
-当前仓库包含的插件示例包括：
-
-* Hello Command
-* Tips Search
-* Obsidian Search
-* Workspaces
-
-插件系统仍在持续完善中。目前已经具备 Manifest、权限声明、启用与停用、Worker 运行时和日志等基础结构，但还不能等同于成熟的第三方插件生态。
-
----
-
-## 主题系统
-
-OrbitStart 使用主题 Token 管理：
-
-* 背景色
-* 面板颜色
-* 文字颜色
-* 强调色
-* 边框
-* 圆角
-* 阴影
-* 状态样式
-* 字体
-
-当前内置主题包括：
-
-* Local Galaxy
-* Zentou Wireframe
-* People's Platform
-* Creative Mode
-* Atelier Zero
-* Atelier Charcoal
-* Atelier Mint
-* Atelier Sky
-* Atelier Pink
-* Atelier Grey
-* Atelier Lavender
-* Atelier Rust
-* Atelier Coal
-* Atelier Abyss
-* Atelier Amber
-
-### Local Galaxy
-
-Local Galaxy 是 OrbitStart 的默认主题。
-
-它使用深蓝、暗金和青绿色高光，并结合本地位图素材构建桌面化的星系视觉。
+## 更多核心能力
+
+### 统一资源管理、搜索与层级子目录
+
+| 类型 | 示例 |
+| --- | --- |
+| 应用 | VS Code、Photoshop、Premiere Pro、微信、ChatGPT（MSIX） |
+| 文件 | 表格、课件、论文、项目文档 |
+| 文件夹 | 项目目录、素材库、实验数据目录 |
+| 网站 | GitHub、PubMed、课程平台、在线工具 |
+| 脚本 | PowerShell、BAT 等本地自动化脚本 |
+| 动作链 | 按顺序执行多个启动步骤 |
+
+- 支持**多层子目录**、拖拽归类、分组/子目录独立快捷键、批量管理、收藏与最近使用统计。
+- 统一搜索覆盖名称、路径、网址、别名、标签、分组、子目录与插件结果，支持拼音首字母与匹配权重排序。
 
 <p align="center">
-  <img width="712" alt="OrbitStart Resource Workspace" src="https://github.com/user-attachments/assets/c1b1466c-b30e-4464-a105-94b0bf63300c" />
+  <img width="493" alt="OrbitStart 搜索与快速启动" src="https://github.com/user-attachments/assets/c43d33ef-4615-45a0-9c67-3749f5720a52" />
 </p>
 
-### Theme Studio
+### 图形化工作区编排与窗口布局捕获
 
-主题可以在设置中切换，界面组件通过统一 Token 自动适配不同主题。
+一个工作区可以把完成某项任务所需的全部应用、网页、文件夹、脚本和等待步骤编排成一套流程，点一下全部自动拉起并尝试恢复窗口位置与大小。
 
-<p align="center">
-  <img width="900" alt="OrbitStart Themes" src="https://github.com/user-attachments/assets/e0eeb14e-0080-4fbf-92b2-4927b943cc23" />
-</p>
+- 支持图形视图 / 卡片视图 / 列表视图、节点依赖、并行分支、自动布局、缩放平移、节点复制粘贴。
+- 支持等待延时、等待进程、等待端口、等待文件与等待网址可访问。
+- 支持捕获当前运行窗口的位置、尺寸、最大化与置顶状态。
 
-0.8.0 中，工作区图形编辑器也已经接入主题 Token，可以自动适配亮色和暗色主题。
+<img width="957" height="612" alt="OrbitStart 图形化工作区编辑器" src="https://github.com/user-attachments/assets/d257a01b-292d-4279-8802-4878764c2031" />
 
----
+### 全局快捷键 & 桌面悬浮球
 
-## 导入流程
+- 默认全局唤醒快捷键为 `Ctrl + Alt + Space`（可在设置中修改），同时支持为分组、子目录、工作区及桌面切换配置独立热键。
+- 独立悬浮球支持吸附屏幕边缘、自动半透明/自动隐藏、多显示器适配，并在 Orbit Desktop 模式下提供一键切换桌面、快速迁移与小组件开关菜单。
 
-OrbitStart 可以扫描 Windows 中已有的程序快捷方式和浏览器书签。
+### Trip 资源笔记 & Obsidian 集成
 
-<p align="center">
-  <img width="420" alt="OrbitStart Import Flow" src="https://github.com/user-attachments/assets/ead9c276-3c63-4275-8fda-4524d3928bdf" />
-</p>
+- **Trip**：为任意资源附加短笔记、启动命令、当前进度或参考资料，支持固定与跨资源检索。
+- **Obsidian 集成**：索引本地 Obsidian Vault 的 Markdown 笔记与复选框任务，支持双向写回任务勾选状态、独立置顶 Todo 窗口以及 `obsidian://` 协议直达原文。
 
-导入前可以：
+<img width="962" height="613" alt="OrbitStart Obsidian 集成" src="https://github.com/user-attachments/assets/c0c85799-7990-4fd1-96a1-eb9126d3d13e" />
 
-* 预览扫描结果
-* 选择需要导入的项目
-* 排除无效或不需要的项目
-* 指定目标分组
-* 批量完成导入
+### Manifest 驱动插件系统
 
-快捷方式扫描采用增量处理方式，批量数据通过事务写入。应用图标可以在导入完成后继续于后台补全，避免大量资源同时导入时长时间阻塞界面。
+插件通过 `plugin.json` 声明命令、搜索 Provider、主题、自定义视图及权限，运行在独立 Worker 运行时并记录本地事件日志。内置示例插件包括 `hello-command`、`tips-search`、`obsidian-search` 与 `workspaces`。
 
 ---
 
-## 常见使用场景
+## 数据安全与隐私
 
-### 视频剪辑
+OrbitStart 坚持**完全本地离线优先**，不收集遥测数据，无强制账号登录。
 
-将以下资源放进同一个工作区：
-
-* Premiere Pro
-* Photoshop
-* DaVinci Resolve
-* 项目素材目录
-* 字体网站
-* 音效库
-* 输出目录
-
-通过工作区一次打开，并恢复应用窗口布局。
-
-### 编程开发
-
-集中管理：
-
-* VS Code
-* 本地项目目录
-* GitHub 仓库
-* API 文档
-* 数据库工具
-* 本地服务地址
-* PowerShell 启动脚本
-
-### 学习与课程
-
-整理：
-
-* 课程课件
-* 教材 PDF
-* Obsidian 笔记
-* 网课链接
-* 题库
-* 翻译工具
-* 文献检索网站
-
-### 科研与文献
-
-组合：
-
-* Zotero
-* Obsidian Vault
-* PubMed
-* Google Scholar
-* 论文目录
-* 数据目录
-* 分析脚本
-* 实验记录
-
-### 数据分析
-
-快速进入：
-
-* Excel
-* Python 或 R 环境
-* 数据文件夹
-* 分析脚本
-* 作图软件
-* 报告文档
-* 数据库控制台
-
-### 日常工具中心
-
-将常用工具设为收藏：
-
-* 微信
-* 浏览器
-* Everything
-* ChatGPT
-* 常用文件夹
-* 网络工具
-* 系统设置入口
+- **主数据目录**：`%APPDATA%\OrbitStart\`
+  - `orbit.db`：资源中心、工作区、任务、分组与偏好配置 SQLite 数据库
+  - `file_desktops.db`：Orbit Desktop 多桌面独立 SQLite 数据库（与主库隔离，首次正式版打开时通过 SQLite Backup API 自动备份）
+  - `plugins\` / `themes\` / `backups\`：本地插件、主题与 JSON 备份目录
+- **文件安全机制**：桌面删除默认进入 Windows 回收站；永久删除受一次性确认令牌与身份核验保护；文件传输与文件夹迁移采用原子保护与同名保留机制。
 
 ---
 
-## 数据与隐私
+## v1.0.0 更新内容
 
-OrbitStart 采用本地优先设计。
+完整发行说明请见 [docs/RELEASE_NOTES_1.0.0.md](docs/RELEASE_NOTES_1.0.0.md)。主要更新摘要：
 
-默认数据目录为：
-
-```text
-%APPDATA%\OrbitStart
-```
-
-主要内容包括：
-
-```text
-orbit.db        SQLite 数据库
-plugins\        本地插件目录
-themes\         本地主题目录
-backups\        JSON 备份目录
-```
-
-WebView2 的部分界面状态和插件数据可能保存在：
-
-```text
-%LOCALAPPDATA%\local.orbitstart\EBWebView\
-```
-
-当前版本没有内置云同步逻辑。
-
-资源目录、插件状态、主题设置、工作区配置和 Obsidian 索引默认保存在用户本机。
-
----
-
-## 备份与迁移
-
-OrbitStart 支持导出和导入资源目录数据。
-
-可以使用 JSON 文件备份：
-
-* 资源
-* 分组
-* 标签
-* 部分设置和目录信息
-
-建议在进行大规模整理、测试新版本或迁移设备前先导出备份。
-
----
-
-## 0.8.0 更新内容
-
-OrbitStart 0.8.0 主要包含以下更新：
-
-1. 工作区插件图形模式接入统一主题 Token。
-2. 工作区图形编辑器支持自动适配亮色与暗色主题。
-3. 修复工作区全局快捷键录制不灵敏的问题。
-4. 修复工作区快捷键在应用隐藏后无法正常唤醒的问题。
-5. 修复主界面标签页快捷键角标被遮挡的问题。
-6. 修复标签页快捷键角标的层级和遮罩问题。
-7. 同步更新前端、Rust、Tauri 配置和自动更新清单至 0.8.0。
-8. 增加 Lite 构建相关基础配置。
-
----
-
-## 当前边界
-
-OrbitStart 仍处于持续开发阶段。
-
-当前需要注意：
-
-* 主要支持 Windows 10 和 Windows 11。
-* 工作区窗口恢复依赖目标应用和窗口状态，不同程序的恢复效果可能不同。
-* 插件系统仍处于早期阶段，第三方插件生态尚未成熟。
-* 插件权限展示不等同于完整的系统级沙箱。
-* Everything 和窗口切换等高级能力仍在继续完善。
-* Obsidian 集成主要面向本地 Markdown Vault。
-* 当前没有云同步和多设备实时同步。
-* macOS 和 Linux 尚不是主要支持平台。
-
----
-
-## Roadmap
-
-后续计划包括：
-
-* 更完整的工作区依赖和错误恢复机制
-* 更直观的工作区图形编辑交互
-* 工作区模板与分享机制
-* 更完善的窗口布局匹配和恢复
-* 更强的拼音、缩写和模糊搜索
-* Everything 深度集成
-* Obsidian 更完整的双向联动
-* 浏览器多 Profile 支持
-* 插件 API 扩展
-* 插件隔离与包验证
-* 插件市场或 Registry
-* 主题包导入、导出与分享
-* 新手引导和示例资源包
-* 更稳定的自动更新与发布通道
-* 安装包代码签名
-* 数据迁移和备份管理改进
+1. **Orbit Desktop 多桌面工作空间正式落地**：独立文件桌面、每桌独立静态/Wallpaper Engine 动态壁纸、原生桌面图标无痕屏蔽、左上角路径栏一键复制、跨桌面框选快速迁移窗口与整桌目录迁出 C 盘。
+2. **原生 Windows 桌面交互还原**：Win32 `IContextMenu/2/3` 经典原生右键菜单（完整保留所有第三方软件联动项）、拖出到浏览器/外部应用上传、拖入桌面文件夹（移动/按 Ctrl 复制）、原生文件剪贴板 `CF_HDROP` 与全套桌面快捷键（`Shift+点击`、方向键、首字母快选、`Alt+Enter`、`Ctrl+Z` 撤销）。
+3. **macOS 风格 Orbit Dock**：全局或分桌独立配置、四向停靠、悬停放大、叠放建文件夹、从资源中心一键/拖拽固定。
+4. **桌面待办清单 & CPU/内存/GPU 监测 HUD**：支持双向同步、0% 纯字贴合壁纸与丰富自定义。
+5. **全主题实时联动 & 对比度修复**：Orbit Desktop 全部组件实时跟随主题切换，修复 People's Platform 对比度与浅色主题悬停异常。
+6. **原生应用扫描升级**：通过 `shell:AppsFolder` 覆盖 C 盘与 Microsoft Store / MSIX 应用（如 ChatGPT），并默认智能过滤系统杂项。
+7. **前端渲染与交互性能全面优化**：修复滑块拖动卡顿，通过全套版本一致性、插件安全契约、性能测试与 83 项 Rust 单元测试。
 
 ---
 
 ## 技术架构
 
-| 模块    | 技术                          |
-| ----- | --------------------------- |
-| 桌面框架  | Tauri 2                     |
-| 前端    | React 18                    |
-| 开发语言  | TypeScript + Rust           |
-| 构建工具  | Vite                        |
-| 本地存储  | SQLite                      |
-| 拖拽排序  | dnd-kit                     |
-| 图标    | Lucide React + 本地应用图标       |
-| 自动更新  | Tauri Updater               |
-| 全局快捷键 | Tauri Global Shortcut       |
-| 测试    | Playwright + Custom Harness |
-| 安装包   | NSIS                        |
-| 许可证   | MIT                         |
+| 模块 | 技术栈 |
+| --- | --- |
+| 桌面框架 | Tauri 2 (Rust) |
+| 前端 | React 18 + TypeScript + Vite |
+| 本地存储 | SQLite (`rusqlite`, WAL + Backup API) |
+| Windows 原生桥接 | `windows` 0.61 (Win32 Shell / COM / OLE / PDH / DWM) |
+| 拖拽排序 | `@dnd-kit` + 原生 Win32 OLE `DoDragDrop` |
+| 图标与动效 | Lucide React + Motion + 原生 Shell 图标提取 |
+| 自动更新 | Tauri Updater (`minisign` 签名校验) |
+| 测试 | Rust `cargo test` + Playwright E2E + Custom Harness |
+| 安装包 | NSIS & MSI |
 
-### 基础结构
+### 项目结构
 
 ```text
 OrbitStart/
-├── src/                         React 前端
-│   ├── components/              功能组件
-│   ├── desktop/                 桌面外壳与窗口交互
-│   ├── lib/                     搜索、原生桥接和业务逻辑
-│   ├── plugin/                  插件宿主和 Worker 运行时
-│   ├── theme/                   主题资源
-│   ├── App.tsx                  主应用
-│   ├── types.ts                 TypeScript 类型
-│   └── styles.css               全局样式与主题
-├── src-tauri/                   Rust / Tauri 后端
-│   ├── src/main.rs              原生命令与数据库逻辑
-│   ├── Cargo.toml
-│   └── tauri.conf.json
-├── plugins/                     本地插件和示例插件
-├── themes/                      主题包
-├── docs/                        设计与开发文档
-├── tests/                       自动化测试
-├── tools/                       构建和打包脚本
-├── latest.json                  自动更新清单
-└── package.json
+├── src/                                  React 前端
+│   ├── components/                       工作区、任务、悬浮球与通用组件
+│   ├── features/
+│   │   ├── catalog/                      资源中心与导入预览
+│   │   ├── file-desktop-d0/              Orbit Desktop 桌面视图、Dock、待办、HUD 与右键菜单
+│   │   ├── orbit-desktop/                Orbit Desktop 控制面板与壁纸工作室
+│   │   └── shelf/                        右侧工作台
+│   ├── plugin/                           插件宿主与 Worker 运行时
+│   └── theme/                            主题 Token 与样式表
+├── src-tauri/                            Rust / Tauri 后端
+│   └── src/
+│       ├── main.rs                       主命令、数据库、托盘与主题广播
+│       ├── windows_apps.rs               shell:AppsFolder 原生 C 盘与商店应用枚举
+│       ├── shell_icon.rs                 高清 Win32 / Shell 图标提取
+│       └── file_desktop/                 多桌面引擎（store / fs_ops / host / drag_drop / shell_menu / wallpaper / sys_monitor）
+├── plugins/                              内置插件与示例插件
+├── docs/                                 架构文档与各版本发行说明
+├── tests/                                E2E 与自动化测试
+└── tools/                                版本校验、签名清单与构建脚本
 ```
 
 ---
@@ -832,168 +234,58 @@ OrbitStart/
 
 ### 环境要求
 
-* Windows 10 或 Windows 11
-* Node.js
-* npm
-* Rust
-* Tauri 2 所需的 Windows 构建环境
-* Microsoft Edge WebView2
+- Windows 10 / 11
+- Node.js 22+ & npm
+- Rust (stable) & Visual Studio C++ Build Tools
+- Microsoft Edge WebView2
 
-### 克隆仓库
+### 常用命令
 
 ```bash
+# 克隆与安装依赖
 git clone https://github.com/xuxinxi14/OrbitStart.git
 cd OrbitStart
-```
-
-### 安装依赖
-
-```bash
 npm install
-```
 
-### 启动前端开发服务器
-
-```bash
-npm run dev
-```
-
-前端开发服务器默认运行在：
-
-```text
-http://127.0.0.1:1420
-```
-
-在浏览器模式下，部分原生能力会使用 localStorage 降级实现，方便进行界面预览和基础测试。
-
-### 启动 Tauri 开发模式
-
-```bash
+# 启动 Tauri 桌面开发模式
 npm run tauri:dev
-```
 
-### 构建前端
-
-```bash
+# 仅构建前端（含 TypeScript 检查）
 npm run build
-```
 
-### 构建 Windows 桌面应用
+# 快速编译 Release 单文件 (src-tauri/target/release/orbitstart.exe)
+npm run build:release-exe
 
-```bash
-npm run tauri:build
-```
+# 编译 Windows 安装包 (NSIS / MSI)
+npm run tauri:build -- -- --bin orbitstart
 
-构建后的安装包通常位于：
-
-```text
-src-tauri\target\release\bundle\nsis\
-```
-
----
-
-## Lite 构建
-
-0.8.0 加入了 Lite 构建的基础配置。
-
-Lite 模式用于构建更精简的 OrbitStart 版本，可以排除部分扩展功能和本地插件，例如工作区、Tips Search 和 Obsidian 相关模块。
-
-该模式目前主要面向开发与实验用途，不代表单独维护的稳定发行通道。
-
----
-
-## 测试
-
-### 基础 E2E 测试
-
-```bash
-npm run test:e2e
-```
-
-覆盖内容包括：
-
-* 主界面加载
-* 悬浮球窗口路由
-* 多层子目录
-* 资源右键菜单
-* 右侧工作台
-* 大量资源渐进渲染
-* 拖拽导入
-* 版本信息
-* 子目录选择
-
-### 主题测试
-
-```bash
-npm run test:e2e:themes
-```
-
-### 自定义测试
-
-```bash
-npm run test:custom
+# 运行校验与测试
+npm run version:check -- --expect-version 1.0.0
+npm run test:plugin-security
+npm run test:performance
+cargo test --manifest-path src-tauri/Cargo.toml --bin orbitstart
 ```
 
 ---
 
-## 插件开发
-
-仓库中提供了插件开发文档和示例插件。
-
-相关内容可查看：
-
-* `docs/PLUGIN_API.md`
-* `docs/PLUGIN_DEVELOPMENT.md`
-* `plugins/hello-command`
-* `plugins/tips-search`
-* `plugins/obsidian-search`
-* `plugins/workspaces`
-
-打包插件可以使用：
-
-```bash
-npm run package:plugin
-```
-
----
-
-## 参与项目
+## 参与贡献
 
 欢迎通过以下方式参与 OrbitStart：
 
-* 提交 Issue
-* 报告 Bug
-* 提出功能建议
-* 改进文档
-* 开发插件
-* 设计主题
-* 提交 Pull Request
-
-在提交问题时，建议附上：
-
-* OrbitStart 版本
-* Windows 版本
-* 问题复现步骤
-* 截图或录屏
-* 相关日志
-* 是否可以稳定复现
+- 提交 Bug 报告或功能建议（[GitHub Issues](https://github.com/xuxinxi14/OrbitStart/issues)）
+- 贡献新主题或插件（参考 [docs/THEME_DEVELOPMENT.md](docs/THEME_DEVELOPMENT.md) 与 [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)）
+- 提交 Pull Request 或点亮 Star ⭐ 支持独立开发
 
 ---
 
 ## License
 
-OrbitStart 使用 [MIT License](LICENSE) 发布。
-
-你可以在遵守 MIT License 的前提下使用、修改和分发本项目。
-
----
+OrbitStart 基于 [MIT License](LICENSE) 开源发布。
 
 <div align="center">
 
-**OrbitStart**
+**OrbitStart v1.0.0** · Local-first Multi-Desktop & Resource Workspace for Windows
 
-Organize resources around real tasks.
-
-[Releases](https://github.com/xuxinxi14/OrbitStart/releases) · [Issues](https://github.com/xuxinxi14/OrbitStart/issues) · [Source Code](https://github.com/xuxinxi14/OrbitStart)
+[Releases](https://github.com/xuxinxi14/OrbitStart/releases/latest) · [Issues](https://github.com/xuxinxi14/OrbitStart/issues) · [Source Code](https://github.com/xuxinxi14/OrbitStart)
 
 </div>
