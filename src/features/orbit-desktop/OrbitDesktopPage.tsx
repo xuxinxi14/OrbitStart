@@ -110,6 +110,7 @@ const TODO_FILTER_OPTIONS: Array<{ value: TodoFilterId; label: string }> = [
 
 const TODO_SORT_OPTIONS: Array<{ value: TodoSortMode; label: string }> = [
   { value: "smart", label: "智能排序（逾期/今日/优先级）" },
+  { value: "manual", label: "手动拖拽排序" },
   { value: "priority", label: "按优先级" },
   { value: "due", label: "按截止日期" },
   { value: "created", label: "按创建时间" },

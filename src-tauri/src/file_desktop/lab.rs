@@ -3452,6 +3452,19 @@ pub(crate) async fn d0_show_native_context_menu(
         });
     }
 
+    // Restore keyboard focus to the Orbit Desktop window after the temporary Win32 menu helper closes,
+    // so inline rename inputs immediately receive typing (including after "New > Folder" or "Rename").
+    if matches!(outcome.action.as_str(), "created" | "rename") {
+        if let Some(desk_win) = current_desktop_window(&app) {
+            let _ = desk_win.set_focus();
+            if let Ok(hwnd) = desk_win.hwnd() {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(hwnd);
+                }
+            }
+        }
+    }
+
     Ok(outcome)
 }
 

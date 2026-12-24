@@ -5,6 +5,7 @@ import type {
   ExportResult,
   ImportResult,
   LocalTask,
+  TaskTemplate,
   AppSettings,
   MotionMode,
   ObsidianNoteIndex,
@@ -1120,6 +1121,33 @@ export async function setHotkeyBehavior(behavior: "command_bar" | "open_only"): 
 }
 
 const localTasksKey = "orbitstart.browser.local-tasks";
+const localTaskTrashKey = "orbitstart.browser.local-tasks-trash";
+const localTaskTemplatesKey = "orbitstart.browser.local-task-templates";
+const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function browserTaskTrash(): LocalTask[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(localTaskTrashKey) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    const cutoff = Date.now() - TRASH_RETENTION_MS;
+    const kept = raw.filter((t: LocalTask) => t && (!t.deletedAt || t.deletedAt >= cutoff));
+    if (kept.length !== raw.length) {
+      localStorage.setItem(localTaskTrashKey, JSON.stringify(kept));
+    }
+    return kept;
+  } catch {
+    return [];
+  }
+}
+
+function browserTaskTemplates(): TaskTemplate[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(localTaskTemplatesKey) ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseTasks(value: unknown): LocalTask[] {
   if (!Array.isArray(value)) throw new Error("任务数据格式不正确");
@@ -1162,6 +1190,73 @@ export async function deleteLocalTask({ id, revision }: LocalTask): Promise<void
   const tasks = browserTasks();
   if (!tasks.some(t => t.id === id && t.revision === revision)) throw new Error("任务已更改或删除，请刷新后重试");
   localStorage.setItem(localTasksKey, JSON.stringify(tasks.filter(t => t.id !== id)));
+}
+
+export async function softDeleteLocalTask({ id, revision }: Pick<LocalTask, "id" | "revision">): Promise<void> {
+  if (hasNativeBridge()) return invokeNative<void>("soft_delete_local_task", { id, revision });
+  const tasks = browserTasks();
+  const target = tasks.find(t => t.id === id && t.revision === revision);
+  if (!target) throw new Error("任务已更改或删除，请刷新后重试");
+  localStorage.setItem(localTasksKey, JSON.stringify(tasks.filter(t => t.id !== id)));
+  const trash = browserTaskTrash();
+  localStorage.setItem(
+    localTaskTrashKey,
+    JSON.stringify([{ ...target, deletedAt: Date.now(), timerStartedAt: null, remindAt: null, revision: revision + 1 }, ...trash])
+  );
+}
+
+export async function listTrashedLocalTasks(): Promise<LocalTask[]> {
+  return hasNativeBridge() ? invokeNative<LocalTask[]>("list_trashed_local_tasks") : browserTaskTrash();
+}
+
+export async function restoreTrashedLocalTask(id: string): Promise<LocalTask> {
+  if (hasNativeBridge()) return invokeNative<LocalTask>("restore_trashed_local_task", { id });
+  const trash = browserTaskTrash();
+  const target = trash.find(t => t.id === id);
+  if (!target) throw new Error("回收站中未找到该任务");
+  const restored: LocalTask = { ...target, deletedAt: null, timerStartedAt: null, revision: target.revision + 1 };
+  localStorage.setItem(localTaskTrashKey, JSON.stringify(trash.filter(t => t.id !== id)));
+  localStorage.setItem(localTasksKey, JSON.stringify([restored, ...browserTasks()]));
+  return restored;
+}
+
+export async function purgeTrashedLocalTask(id: string): Promise<void> {
+  if (hasNativeBridge()) return invokeNative<void>("purge_trashed_local_task", { id });
+  const trash = browserTaskTrash();
+  localStorage.setItem(localTaskTrashKey, JSON.stringify(trash.filter(t => t.id !== id)));
+}
+
+export async function emptyLocalTaskTrash(): Promise<number> {
+  if (hasNativeBridge()) return invokeNative<number>("empty_local_task_trash");
+  const count = browserTaskTrash().length;
+  localStorage.setItem(localTaskTrashKey, JSON.stringify([]));
+  return count;
+}
+
+export async function reorderLocalTasks(orderedIds: string[]): Promise<void> {
+  if (hasNativeBridge()) return invokeNative<void>("reorder_local_tasks", { orderedIds });
+  const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+  const next = browserTasks().map(t => (orderMap.has(t.id) ? { ...t, sortOrder: orderMap.get(t.id) } : t));
+  localStorage.setItem(localTasksKey, JSON.stringify(next));
+}
+
+export async function listTaskTemplates(): Promise<TaskTemplate[]> {
+  return hasNativeBridge() ? invokeNative<TaskTemplate[]>("list_task_templates") : browserTaskTemplates();
+}
+
+export async function saveTaskTemplate(template: TaskTemplate): Promise<TaskTemplate> {
+  if (hasNativeBridge()) return invokeNative<TaskTemplate>("save_task_template", { template });
+  const list = browserTaskTemplates();
+  const exists = list.some(t => t.id === template.id);
+  const next = exists ? list.map(t => (t.id === template.id ? template : t)) : [template, ...list];
+  localStorage.setItem(localTaskTemplatesKey, JSON.stringify(next));
+  return template;
+}
+
+export async function deleteTaskTemplate(id: string): Promise<void> {
+  if (hasNativeBridge()) return invokeNative<void>("delete_task_template", { id });
+  const list = browserTaskTemplates();
+  localStorage.setItem(localTaskTemplatesKey, JSON.stringify(list.filter(t => t.id !== id)));
 }
 
 export async function exportCatalogJson(includeWorkspaces = false): Promise<ExportResult> {

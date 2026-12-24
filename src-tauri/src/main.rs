@@ -588,7 +588,7 @@ fn open_db() -> Result<Connection, String> {
     open_database_connection()
 }
 
-const CURRENT_SCHEMA_VERSION: i32 = 13;
+const CURRENT_SCHEMA_VERSION: i32 = 14;
 
 #[derive(Clone, Copy)]
 struct DatabaseMigration {
@@ -597,7 +597,7 @@ struct DatabaseMigration {
     apply: fn(&Connection) -> Result<(), String>,
 }
 
-const DATABASE_MIGRATIONS: [DatabaseMigration; 13] = [
+const DATABASE_MIGRATIONS: [DatabaseMigration; 14] = [
     DatabaseMigration {
         version: 1,
         name: "initial_core_schema",
@@ -662,6 +662,11 @@ const DATABASE_MIGRATIONS: [DatabaseMigration; 13] = [
         version: 13,
         name: "task_rich_fields",
         apply: local_tasks::add_rich_fields,
+    },
+    DatabaseMigration {
+        version: 14,
+        name: "task_p0_dotime_fields",
+        apply: local_tasks::add_p0_fields,
     },
 ];
 
@@ -9518,17 +9523,23 @@ fn close_behavior_setting(app: &tauri::AppHandle) -> String {
 
 #[cfg(desktop)]
 fn hide_main_and_maybe_show_bubble(app: &tauri::AppHandle) -> Result<(), String> {
+    let hide_main = |main: tauri::WebviewWindow| -> Result<(), String> {
+        // Avoid hiding while minimized at (-32000, -32000), which can trap the window off-screen.
+        if main.is_minimized().unwrap_or(false) {
+            let _ = main.unminimize();
+        }
+        main.hide()
+            .map_err(|error| format!("Failed to hide main window: {error}"))
+    };
     if is_bubble_enabled_and_show_on_hide(app) {
         if let Some(main) = app.get_webview_window("main") {
-            main.hide()
-                .map_err(|error| format!("Failed to hide main window: {error}"))?;
+            hide_main(main)?;
         }
         show_bubble_window_in_background(app.clone());
     } else {
         hide_bubble_window(app);
         if let Some(main) = app.get_webview_window("main") {
-            main.hide()
-                .map_err(|error| format!("Failed to hide main window: {error}"))?;
+            hide_main(main)?;
         }
     }
     Ok(())
@@ -9547,11 +9558,17 @@ static MAIN_WINDOW_INITIAL_REVEALED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 #[tauri::command]
-fn reveal_current_window(window: tauri::Window) -> Result<(), String> {
+fn reveal_current_window(window: tauri::Window, app: tauri::AppHandle) -> Result<(), String> {
     if window.label() == "main" {
         MAIN_WINDOW_INITIAL_REVEALED.store(true, std::sync::atomic::Ordering::SeqCst);
+        #[cfg(desktop)]
+        if let Some(main) = app.get_webview_window("main") {
+            restore_and_focus_main_window(&main);
+            return Ok(());
+        }
     }
     let _ = window.show();
+    let _ = window.unminimize();
     let _ = window.set_focus();
     Ok(())
 }
@@ -9938,14 +9955,171 @@ fn set_bubble_setting(
     Ok(settings)
 }
 
+#[cfg(all(desktop, windows))]
+fn is_window_rect_degenerate_or_offscreen(hwnd: windows::Win32::Foundation::HWND) -> bool {
+    use windows::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL},
+        UI::WindowsAndMessaging::GetWindowRect,
+    };
+    let mut rect = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+        return true;
+    }
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    if rect.left <= -10000 || rect.top <= -10000 || width < 400 || height < 300 {
+        return true;
+    }
+    let monitor = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) };
+    monitor.0.is_null()
+}
+
+#[cfg(desktop)]
+pub(crate) fn is_main_window_effectively_visible(window: &tauri::WebviewWindow) -> bool {
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return false;
+    }
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        if is_window_rect_degenerate_or_offscreen(hwnd) {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(desktop)]
+pub(crate) fn restore_and_focus_main_window(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::{
+            Foundation::RECT,
+            Graphics::Gdi::{
+                GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+            },
+            UI::WindowsAndMessaging::{
+                GetWindowPlacement, IsIconic, SetWindowPlacement, ShowWindow, SW_RESTORE,
+                SW_SHOWMINIMIZED, SW_SHOWNORMAL, WINDOWPLACEMENT,
+            },
+        };
+
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                let mut wp = WINDOWPLACEMENT {
+                    length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                    ..Default::default()
+                };
+                if GetWindowPlacement(hwnd, &mut wp).is_ok() {
+                    let nw = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
+                    let nh = wp.rcNormalPosition.bottom - wp.rcNormalPosition.top;
+                    let bad_normal = wp.rcNormalPosition.left <= -10000
+                        || wp.rcNormalPosition.top <= -10000
+                        || nw < 400
+                        || nh < 300;
+                    if bad_normal || wp.showCmd == SW_SHOWMINIMIZED.0 as u32 {
+                        if bad_normal {
+                            let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+                            let mut mi = MONITORINFO {
+                                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                                ..Default::default()
+                            };
+                            let (wl, wt, ww, wh) = if GetMonitorInfoW(mon, &mut mi).as_bool() {
+                                (
+                                    mi.rcWork.left,
+                                    mi.rcWork.top,
+                                    (mi.rcWork.right - mi.rcWork.left).max(800),
+                                    (mi.rcWork.bottom - mi.rcWork.top).max(600),
+                                )
+                            } else {
+                                (0, 0, 1920, 1040)
+                            };
+                            let target_w = 1280.min((ww - 40).max(800));
+                            let target_h = 820.min((wh - 40).max(600));
+                            let x = wl + (ww - target_w) / 2;
+                            let y = wt + (wh - target_h) / 2;
+                            wp.rcNormalPosition = RECT {
+                                left: x,
+                                top: y,
+                                right: x + target_w,
+                                bottom: y + target_h,
+                            };
+                        }
+                        wp.showCmd = SW_SHOWNORMAL.0 as u32;
+                        let _ = SetWindowPlacement(hwnd, &wp);
+                    }
+                }
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                }
+            }
+        }
+    }
+
+    let _ = window.unminimize();
+    let _ = window.show();
+
+    #[cfg(windows)]
+    {
+        use windows::Win32::{
+            Graphics::Gdi::{
+                GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+            },
+            UI::WindowsAndMessaging::{
+                BringWindowToTop, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOP,
+                SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW,
+            },
+        };
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                if is_window_rect_degenerate_or_offscreen(hwnd) {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+                    let mut mi = MONITORINFO {
+                        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                        ..Default::default()
+                    };
+                    let (wl, wt, ww, wh) = if GetMonitorInfoW(mon, &mut mi).as_bool() {
+                        (
+                            mi.rcWork.left,
+                            mi.rcWork.top,
+                            (mi.rcWork.right - mi.rcWork.left).max(800),
+                            (mi.rcWork.bottom - mi.rcWork.top).max(600),
+                        )
+                    } else {
+                        (0, 0, 1920, 1040)
+                    };
+                    let target_w = 1280.min((ww - 40).max(800));
+                    let target_h = 820.min((wh - 40).max(600));
+                    let x = wl + (ww - target_w) / 2;
+                    let y = wt + (wh - target_h) / 2;
+                    let _ = SetWindowPos(
+                        hwnd,
+                        Some(HWND_TOP),
+                        x,
+                        y,
+                        target_w,
+                        target_h,
+                        SWP_SHOWWINDOW,
+                    );
+                } else {
+                    let _ = ShowWindow(hwnd, SW_SHOW);
+                }
+                let _ = BringWindowToTop(hwnd);
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
+    }
+
+    let _ = window.set_focus();
+}
+
 #[cfg(desktop)]
 fn show_and_focus_main(app: &tauri::AppHandle) {
     MAIN_WINDOW_INITIAL_REVEALED.store(true, std::sync::atomic::Ordering::SeqCst);
     hide_bubble_window(app);
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        restore_and_focus_main_window(&window);
         let behavior = cached_settings(app)
             .map(|settings| settings.hotkey_behavior)
             .unwrap_or_else(|_| "command_bar".to_string());
@@ -9969,7 +10143,7 @@ fn emit_main(app: &tauri::AppHandle, event: &str) {
 #[cfg(desktop)]
 fn toggle_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+        if is_main_window_effectively_visible(&window) {
             let _ = window.hide();
             if is_bubble_enabled_and_show_on_hide(app) {
                 show_bubble_window_in_background(app.clone());
@@ -9978,9 +10152,7 @@ fn toggle_main_window(app: &tauri::AppHandle) {
             }
         } else {
             hide_bubble_window(app);
-            let _ = window.show();
-            let _ = window.unminimize();
-            let _ = window.set_focus();
+            restore_and_focus_main_window(&window);
         }
     }
 }
@@ -10005,9 +10177,7 @@ fn handle_main_window_close(window: &tauri::Window, event: &WindowEvent) {
 fn show_navigate_to_group(app: &tauri::AppHandle, group_id: &str) {
     hide_bubble_window(app);
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        restore_and_focus_main_window(&window);
         let _ = window.emit("orbit://focus-group", group_id);
     }
 }
@@ -10016,9 +10186,7 @@ fn show_navigate_to_group(app: &tauri::AppHandle, group_id: &str) {
 fn show_navigate_to_subtag(app: &tauri::AppHandle, subtag_path: &str) {
     hide_bubble_window(app);
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        restore_and_focus_main_window(&window);
         let _ = window.emit("orbit://focus-subtag", subtag_path);
     }
 }
@@ -10952,6 +11120,15 @@ pub fn run() {
             focus::close_notice,
             local_tasks::save_local_task,
             local_tasks::delete_local_task,
+            local_tasks::soft_delete_local_task,
+            local_tasks::list_trashed_local_tasks,
+            local_tasks::restore_trashed_local_task,
+            local_tasks::purge_trashed_local_task,
+            local_tasks::empty_local_task_trash,
+            local_tasks::reorder_local_tasks,
+            local_tasks::list_task_templates,
+            local_tasks::save_task_template,
+            local_tasks::delete_task_template,
             window_appearance,
             create_item,
             reorder_items,
@@ -11176,7 +11353,7 @@ pub fn run() {
                     if !MAIN_WINDOW_INITIAL_REVEALED.swap(true, std::sync::atomic::Ordering::SeqCst)
                     {
                         if let Some(main_window) = fallback_handle.get_webview_window("main") {
-                            let _ = main_window.show();
+                            restore_and_focus_main_window(&main_window);
                         }
                     }
                 });

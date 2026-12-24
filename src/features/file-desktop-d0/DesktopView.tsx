@@ -132,6 +132,8 @@ export function DesktopView() {
   const wpCacheRef = useRef<Map<string, string | null>>(new Map());
   const renameInputRef = useRef<HTMLInputElement>(null);
   const renameFocusedIdRef = useRef<string | null>(null);
+  const renameDoneRef = useRef<boolean>(false);
+  const renameOpenedAtRef = useRef<number>(0);
   const anchorIdRef = useRef<string | null>(null);
   const typeAheadRef = useRef<{ buffer: string; ts: number }>({ buffer: "", ts: 0 });
   const undoStackRef = useRef<DesktopUndoEntry[]>([]);
@@ -212,7 +214,7 @@ export function DesktopView() {
     setLocalOffsets({});
     setGridPreviews([]);
     setMenu(null);
-    setRenamingId(null);
+    cancelRename();
     setPermDelete(null);
     setConflictPrompt(null);
   }, [state?.activeDesktopId]);
@@ -313,14 +315,32 @@ export function DesktopView() {
     }
   }
 
-  function startRename(item: DesktopItemView) {
+  function beginRenameSession(id: string, initialName: string) {
     setMenu(null);
     renameFocusedIdRef.current = null;
-    setRenamingId(item.id);
-    setRenameDraft(item.name);
+    renameDoneRef.current = false;
+    renameOpenedAtRef.current = Date.now();
+    setRenameDraft(initialName);
+    setRenamingId(id);
   }
 
-  async function commitRename(item: DesktopItemView) {
+  function startRename(item: DesktopItemView) {
+    beginRenameSession(item.id, item.name);
+  }
+
+  function cancelRename() {
+    renameDoneRef.current = true;
+    setRenamingId(null);
+  }
+
+  async function commitRename(item: DesktopItemView, fromBlur = false) {
+    if (renameDoneRef.current) return;
+    // Ignore transient blur fired within 260ms of opening inline rename (e.g. Win32 menu focus handoff).
+    if (fromBlur && Date.now() - renameOpenedAtRef.current < 260) {
+      window.setTimeout(() => renameInputRef.current?.focus(), 20);
+      return;
+    }
+    renameDoneRef.current = true;
     const nextName = renameDraft.trim();
     setRenamingId(null);
     if (!nextName || nextName === item.name || !state?.activeDesktopId) return;
@@ -415,9 +435,7 @@ export function DesktopView() {
         viewportH: height,
       });
       setSelected(new Set([created.id]));
-      renameFocusedIdRef.current = null;
-      setRenameDraft(created.name);
-      setRenamingId(created.id);
+      beginRenameSession(created.id, created.name);
     } catch (e) {
       showToast(`新建失败: ${e}`);
     }
@@ -720,7 +738,14 @@ export function DesktopView() {
       return;
     }
     setMenu(null);
-    setRenamingId(null);
+    if (renamingId) {
+      const renamingItem = items.find(it => it.id === renamingId);
+      if (renamingItem) {
+        void commitRename(renamingItem, false);
+        return;
+      }
+      cancelRename();
+    }
     const { left: cLeft, top: cTop } = getCanvasMetrics();
     const startX = e.clientX - cLeft;
     const startY = e.clientY - cTop;
@@ -1115,9 +1140,7 @@ export function DesktopView() {
           case "created":
             if (outcome.createdId && outcome.createdName) {
               setSelected(new Set([outcome.createdId]));
-              renameFocusedIdRef.current = null;
-              setRenameDraft(outcome.createdName);
-              setRenamingId(outcome.createdId);
+              beginRenameSession(outcome.createdId, outcome.createdName);
             }
             break;
           case "iconSize":
@@ -1522,10 +1545,16 @@ export function DesktopView() {
                   onChange={e => setRenameDraft(e.target.value)}
                   onKeyDown={e => {
                     e.stopPropagation();
-                    if (e.key === "Enter") void commitRename(item);
-                    if (e.key === "Escape") setRenamingId(null);
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void commitRename(item, false);
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      cancelRename();
+                    }
                   }}
-                  onBlur={() => void commitRename(item)}
+                  onBlur={() => void commitRename(item, true)}
                 />
               ) : (
                 <div className="d0-icon-name">{item.name}</div>

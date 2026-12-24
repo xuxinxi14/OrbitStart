@@ -1,11 +1,45 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { Pause, Pencil, Play, Plus, Repeat, Search, Timer, Trash2, Undo2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import type { LocalTask, ObsidianTask } from "../../types";
+import type { LocalTask, ObsidianTask, TaskRecurrence } from "../../types";
 import type { Workspace } from "../../components/Workspaces/types";
-import { deleteLocalTask, hasNativeBridge, noteTaskPage, saveLocalTask, toggleObsidianTaskCompletion, type NoteTaskPage } from "../../lib/native";
+import {
+  emptyLocalTaskTrash,
+  hasNativeBridge,
+  listTrashedLocalTasks,
+  noteTaskPage,
+  purgeTrashedLocalTask,
+  restoreTrashedLocalTask,
+  saveLocalTask,
+  softDeleteLocalTask,
+  toggleObsidianTaskCompletion,
+  type NoteTaskPage
+} from "../../lib/native";
 import { FocusPanel } from "./FocusPanel";
 import "./tasks.css";
+
+const RECURRENCE_LABELS: Record<TaskRecurrence, string> = {
+  daily: "每天",
+  weekdays: "工作日",
+  weekly: "每周",
+  monthly: "每月",
+};
+
+function elapsedSeconds(task: LocalTask, nowMs: number): number {
+  const base = Math.max(0, task.actualSeconds ?? 0);
+  if (!task.timerStartedAt) return base;
+  return base + Math.max(0, Math.floor((nowMs - task.timerStartedAt) / 1000));
+}
+
+function formatDuration(totalSeconds: number): string {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 const filters = { open: "待办", today: "今天", late: "已逾期", done: "已完成", all: "全部" };
 type Filter = keyof typeof filters;
@@ -62,7 +96,6 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
   const [filter, setFilter] = useState<Filter>(initialQuery ? "all" : "open");
   const [query, setQuery] = useState(initialQuery);
   const [editing, setEditing] = useState<LocalTask | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [workspaceId, setWorkspaceId] = useState(initialWorkspace);
   const [details, setDetails] = useState("");
@@ -70,6 +103,11 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
   const [due, setDue] = useState("");
   const [reminder, setReminder] = useState("");
   const [showReminder, setShowReminder] = useState(false);
+  const [estimated, setEstimated] = useState("");
+  const [recurrence, setRecurrence] = useState<TaskRecurrence | "">("");
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashed, setTrashed] = useState<LocalTask[]>([]);
+  const [undo, setUndo] = useState<{ id: string; title: string; expiresAt: number; left: number } | null>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     // A reminder can reopen the current page. Change the list without discarding a draft.
@@ -100,6 +138,40 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [now, tasks]);
+  const hasRunningTimer = useMemo(
+    () => (tasks ?? []).some(t => !t.completed && t.timerStartedAt != null),
+    [tasks]
+  );
+
+  useEffect(() => {
+    if (!hasRunningTimer) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasRunningTimer]);
+
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setInterval(() => {
+      const left = Math.ceil((undo.expiresAt - Date.now()) / 1000);
+      if (left <= 0) setUndo(null);
+      else setUndo(prev => (prev && prev.id === undo.id ? { ...prev, left } : prev));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [undo?.id, undo?.expiresAt]);
+
+  async function refreshTrash() {
+    try {
+      setTrashed(await listTrashedLocalTasks());
+    } catch {
+      // non-fatal
+    }
+  }
+
+  useEffect(() => {
+    void refreshTrash();
+  }, [tasks]);
+
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [today, setToday] = useState(todayKey);
@@ -220,8 +292,9 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
     setDue(task?.dueDate ?? "");
     setReminder(task?.remindAt ? localTime(task.remindAt) : "");
     setShowReminder(!!task?.remindAt);
+    setEstimated(task?.estimatedMinutes ? String(task.estimatedMinutes) : "");
+    setRecurrence(task?.recurrence ?? "");
     setWorkspaceId(task ? task.workspaceId ?? "" : scope);
-    setRemoving(null);
     setFailure("");
     input.current?.focus();
   }
@@ -233,7 +306,6 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
     try {
       await action();
       success?.();
-      setRemoving(null);
       reload();
     } catch (e) {
       setFailure(String(e));
@@ -251,9 +323,30 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
       setFailure("请选择有效的未来提醒时间");
       return;
     }
-    const task = {
-      ...(editing ?? { id: crypto.randomUUID(), completed: false, createdAt: Date.now(), revision: 0 }),
-      remindAt, title: title.trim(), details: details.trim() || null, workspaceId: workspaceId || null, dueDate: due || null
+    const parsedEst = estimated.trim() ? Number(estimated.trim()) : null;
+    if (parsedEst != null && (!Number.isInteger(parsedEst) || parsedEst < 1 || parsedEst > 1440)) {
+      setFailure("预计时长应为 1 至 1440 分钟");
+      return;
+    }
+    const recVal: TaskRecurrence | null = recurrence || null;
+    const task: LocalTask = {
+      ...(editing ?? {
+        id: crypto.randomUUID(),
+        completed: false,
+        actualSeconds: 0,
+        timerStartedAt: null,
+        completedAt: null,
+        sortOrder: 0,
+        createdAt: Date.now(),
+        revision: 0,
+      }),
+      remindAt,
+      title: title.trim(),
+      details: details.trim() || null,
+      workspaceId: workspaceId || null,
+      dueDate: due || (recVal ? today : null),
+      estimatedMinutes: parsedEst,
+      recurrence: recVal,
     };
     void mutate(() => saveLocalTask(task), () => {
       const nextScope = scope && task.workspaceId !== scope ? "" : scope;
@@ -263,6 +356,36 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
       edit(null);
       setWorkspaceId(nextScope);
     });
+  }
+
+  async function toggleTimer(t: LocalTask) {
+    const ts = Date.now();
+    setNow(ts);
+    const next: LocalTask =
+      t.timerStartedAt != null
+        ? { ...t, actualSeconds: elapsedSeconds(t, ts), timerStartedAt: null }
+        : { ...t, timerStartedAt: ts };
+    await mutate(() => saveLocalTask(next));
+  }
+
+  async function handleSoftDelete(t: LocalTask) {
+    await mutate(
+      () => softDeleteLocalTask(t),
+      () => {
+        setUndo({ id: t.id, title: t.title, expiresAt: Date.now() + 10_000, left: 10 });
+        void refreshTrash();
+      }
+    );
+  }
+
+  async function handleUndo() {
+    if (!undo) return;
+    const id = undo.id;
+    setUndo(null);
+    await mutate(
+      () => restoreTrashedLocalTask(id),
+      () => { void refreshTrash(); }
+    );
   }
 
   return <section className="local-tasks surface-panel" aria-label="任务清单">
@@ -314,6 +437,15 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
       </select>
       <input aria-label="截止日期" type="date" min="0001-01-01" max="9999-12-31" value={due}
         onChange={e => setDue(e.target.value)} disabled={busy} />
+      <select aria-label="重复周期" value={recurrence} onChange={e => setRecurrence(e.target.value as TaskRecurrence | "")} disabled={busy}>
+        <option value="">不重复</option>
+        <option value="daily">每天</option>
+        <option value="weekdays">工作日</option>
+        <option value="weekly">每周</option>
+        <option value="monthly">每月</option>
+      </select>
+      <input aria-label="预计时长(分钟)" type="number" min="1" max="1440" placeholder="时长(分)" className="task-est-input"
+        value={estimated} onChange={e => setEstimated(e.target.value)} disabled={busy} />
       <button type="submit" className="primary-action compact-action" disabled={busy || !tasks || !title.trim()}>
         {!editing && <Plus size={16} />}{editing ? "保存修改" : "添加任务"}
       </button>
@@ -348,7 +480,31 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
       <label><Search size={15} /><input type="search" aria-label="搜索任务" placeholder="搜索任务" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <select aria-label="按工作区筛选" value={scope} disabled={busy} onChange={e => changeScope(e.target.value)}>
         <option value="">全部工作区</option>{workspaceOptions}</select>
+      <button type="button" aria-pressed={showTrash} onClick={() => { setShowTrash(v => !v); void refreshTrash(); }}>
+        <Trash2 size={14} /> 回收站 {trashed.length > 0 ? <span>{trashed.length}</span> : null}
+      </button>
     </div>
+    {undo && <div className="task-undo-bar" role="status">
+      <span>已将「{undo.title}」移入回收站</span>
+      <div>
+        <button type="button" onClick={() => void handleUndo()}><Undo2 size={13} /> 撤销 ({undo.left}s)</button>
+        <button type="button" onClick={() => setUndo(null)}>关闭</button>
+      </div>
+    </div>}
+    {showTrash && <div className="task-trash-panel">
+      <div className="task-trash-head">
+        <strong>待办回收站（保留 30 天 · {trashed.length}）</strong>
+        <div>
+          {trashed.length > 0 && <button type="button" className="task-danger" onClick={() => void mutate(() => emptyLocalTaskTrash(), () => { void refreshTrash(); })}>清空回收站</button>}
+          <button type="button" onClick={() => setShowTrash(false)}>收起</button>
+        </div>
+      </div>
+      {trashed.length === 0 ? <p>回收站为空</p> : trashed.map(item => <div key={item.id} className="local-task-row task-trash-row">
+        <span className="task-trash-title">{item.title}</span>
+        <button type="button" onClick={() => void mutate(() => restoreTrashedLocalTask(item.id), () => { void refreshTrash(); })}>恢复</button>
+        <button type="button" className="task-danger" onClick={() => void mutate(() => purgeTrashedLocalTask(item.id), () => { void refreshTrash(); })}>永久删除</button>
+      </div>)}
+    </div>}
     {(error || failure) && <div role="alert">{error || failure} <button onClick={() => { edit(null); reload(); }}>重新加载</button></div>}
     {merged && <h3>本地任务 · {visible.length}</h3>}
     {!error && !tasks && <p role="status">正在读取本地任务…</p>}
@@ -366,6 +522,19 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
           {t.pinned && <span className="task-resume">置顶</span>}
           {t.priority && t.priority > 0 ? <span className="task-resume">{t.priority === 3 ? "高优先" : t.priority === 2 ? "中优先" : "低优先"}</span> : null}
           {t.title}
+          {t.recurrence && <small className="task-badge-recur"><Repeat size={11} /> {RECURRENCE_LABELS[t.recurrence]}</small>}
+          {(!t.completed && (t.timerStartedAt != null || (t.actualSeconds ?? 0) > 0 || t.estimatedMinutes != null)) && (
+            <small className={"task-badge-timer" + (t.timerStartedAt != null ? " running" : "")}>
+              <Timer size={11} />{" "}
+              {t.estimatedMinutes != null
+                ? (() => {
+                    const rem = t.estimatedMinutes * 60 - elapsedSeconds(t, now);
+                    return rem >= 0 ? `剩 ${formatDuration(rem)}` : `超时 +${formatDuration(-rem)}`;
+                  })()
+                : formatDuration(elapsedSeconds(t, now))}
+            </small>
+          )}
+          {t.completed && (t.actualSeconds ?? 0) > 0 && <small className="task-badge-timer"><Timer size={11} /> 耗时 {formatDuration(t.actualSeconds ?? 0)}</small>}
           {t.tag && <small>#{t.tag}</small>}
           {t.subtasks && t.subtasks.length > 0 && <small>子任务 {t.subtasks.filter(s => s.done).length}/{t.subtasks.length}</small>}
           {t.details && <small title={t.details}>{t.details}</small>}
@@ -384,13 +553,20 @@ export default function TaskList({ disabledWorkspaces=[], inspectWorkspace, navi
         : disabledNames.has(t.workspaceId) ? <button className="task-launch" onClick={()=>inspectWorkspace?.(t.workspaceId!)}>{disabledNames.get(t.workspaceId)} · 检查并启用</button>
         : <span className="task-unavailable">工作区不可用</span>)}
       <time data-late={matches(t, "late")}>{t.dueDate === today ? "今天" : t.dueDate}</time>
-      {removing === t.id ? <>
-        <button disabled={busy} className="task-danger" onClick={() => void mutate(() => deleteLocalTask(t))}>确认删除</button>
-        <button disabled={busy} onClick={() => setRemoving(null)}>取消</button>
-      </> : <>
-        <button aria-label={`编辑任务 ${t.title}`} disabled={busy || !!editing} onClick={() => edit(t)}><Pencil size={15} /></button>
-        <button aria-label={`删除任务 ${t.title}`} disabled={busy || !!editing} onClick={() => setRemoving(t.id)}><Trash2 size={15} /></button>
-      </>}
+      {!t.completed && (
+        <button
+          type="button"
+          className={"task-timer-toggle" + (t.timerStartedAt != null ? " running" : "")}
+          aria-label={t.timerStartedAt != null ? `暂停计时 ${t.title}` : `开始计时 ${t.title}`}
+          title={t.timerStartedAt != null ? "暂停计时" : "开始计时"}
+          disabled={busy || !!editing}
+          onClick={() => void toggleTimer(t)}
+        >
+          {t.timerStartedAt != null ? <Pause size={14} /> : <Play size={14} />}
+        </button>
+      )}
+      <button aria-label={`编辑任务 ${t.title}`} disabled={busy || !!editing} onClick={() => edit(t)}><Pencil size={15} /></button>
+      <button aria-label={`删除任务 ${t.title}`} disabled={busy || !!editing} onClick={() => void handleSoftDelete(t)}><Trash2 size={15} /></button>
     </div>)}
     {merged && <>
       <h3>Obsidian 待办{notePage && " · " + notePage.counts[filter]}</h3>

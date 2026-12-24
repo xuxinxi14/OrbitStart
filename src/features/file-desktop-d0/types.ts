@@ -130,7 +130,7 @@ export interface DesktopItemView {
 
 export type TodoThemeStyle = "glass" | "minimal" | "paper" | "galaxy";
 export type TodoFilterId = "open" | "today" | "important" | "late" | "done" | "all";
-export type TodoSortMode = "smart" | "priority" | "due" | "created";
+export type TodoSortMode = "smart" | "manual" | "priority" | "due" | "created";
 export type MonitorLayout = "card" | "row" | "compact";
 
 export interface DesktopTodoSettings {

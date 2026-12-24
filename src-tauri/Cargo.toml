@@ -1,6 +1,6 @@
 [package]
 name = "orbitstart"
-version = "1.0.0"
+version = "1.0.1"
 default-run = "orbitstart"
 description = "OrbitStart plugin-driven Windows launcher"
 authors = ["OrbitStart contributors"]

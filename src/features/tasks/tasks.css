@@ -45,3 +45,12 @@
 .local-tasks .task-source { color: var(--muted); margin-top: 12px; }
 .local-tasks .task-source label { color: var(--text); cursor: pointer; }
 .local-tasks h3 { font-size: 14px; margin: 20px 0 10px; color: var(--soft); }
+.task-est-input { width: 92px; }
+.task-undo-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 12px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--theme-accent); background: var(--surface-soft); font-size: 13px; }
+.task-undo-bar > div { display: flex; align-items: center; gap: 6px; }
+.task-trash-panel { margin: 8px 0 16px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-soft); }
+.task-trash-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+.task-trash-head > div { display: flex; align-items: center; gap: 6px; }
+.task-trash-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-badge-timer, .task-badge-recur { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; margin-left: 8px; }
+.task-badge-timer.running, .local-tasks button.task-timer-toggle.running:not(.primary-action) { color: var(--theme-accent); }

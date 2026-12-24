@@ -65,9 +65,14 @@ pub fn navigate(app: &AppHandle, page: &str) -> Result<(), String> {
     }
     let main = app.get_webview_window("main").ok_or("主窗口不可用")?;
     hide_bubble_window(app);
-    main.show().map_err(|e| e.to_string())?;
-    main.unminimize().map_err(|e| e.to_string())?;
-    main.set_focus().map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
+    super::restore_and_focus_main_window(&main);
+    #[cfg(not(desktop))]
+    {
+        main.show().map_err(|e| e.to_string())?;
+        main.unminimize().map_err(|e| e.to_string())?;
+        main.set_focus().map_err(|e| e.to_string())?;
+    }
     main.emit("orbit://layer-navigate", page)
         .map_err(|e| e.to_string())
 }

@@ -70,6 +70,21 @@ export interface LocalSubTask {
   done: boolean;
 }
 
+export type TaskRecurrence = "daily" | "weekdays" | "weekly" | "monthly";
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  title: string;
+  details?: string | null;
+  priority?: number;
+  tag?: string | null;
+  estimatedMinutes?: number | null;
+  recurrence?: TaskRecurrence | null;
+  subtasks?: LocalSubTask[];
+  createdAt: number;
+}
+
 export interface LocalTask {
   remindAt?: number | null;
   details?: string | null;
@@ -77,6 +92,13 @@ export interface LocalTask {
   pinned?: boolean;
   tag?: string | null;
   subtasks?: LocalSubTask[];
+  estimatedMinutes?: number | null;
+  actualSeconds?: number;
+  timerStartedAt?: number | null;
+  completedAt?: number | null;
+  recurrence?: TaskRecurrence | null;
+  sortOrder?: number;
+  deletedAt?: number | null;
   id: string;
   title: string;
   completed: boolean;

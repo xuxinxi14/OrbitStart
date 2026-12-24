@@ -1400,3 +1400,97 @@
 :root[data-resolved-theme="aurora-focus"] .d0-sysmon-item.level-low .d0-sysmon-bar-fill {
   background: linear-gradient(90deg, #5ca873 0%, #e2be8a 100%);
 }
+
+/* ============================================================================
+ * 3. TODO P0 THEME ADAPTATION (More Menu, Timer Chips, Drawer, Undo Bar)
+ * ============================================================================ */
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu {
+  background: rgba(var(--d0-surface-rgb, 15, 23, 42), 0.96);
+  border-color: var(--d0-subtle-border);
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+  box-shadow: 0 14px 32px rgba(var(--d0-shadow-rgb, 0, 0, 0), var(--d0-shadow-strength, 0.46));
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu button {
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+  background: transparent;
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu button:hover {
+  background: var(--d0-subtle-fill-hover);
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu button.danger {
+  color: rgb(var(--d0-danger-rgb, 220, 38, 38));
+}
+
+:root[data-theme-tone="dark"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu button.danger {
+  color: #fca5a5;
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-menu-sep {
+  background: var(--d0-subtle-border);
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-drawer-row,
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-drawer-search {
+  background: var(--d0-subtle-fill);
+  border-color: var(--d0-subtle-border);
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-undo-bar {
+  background: rgba(var(--d0-surface-rgb, 15, 23, 42), 0.96);
+  border-color: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.48);
+  color: rgb(var(--d0-text-rgb, 241, 245, 249));
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-undo-btn {
+  background: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.2);
+  border-color: rgba(var(--d0-accent-rgb, 56, 189, 248), 0.5);
+  color: rgb(var(--d0-accent-rgb, 56, 189, 248));
+}
+
+:root[data-theme-tone="dark"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-undo-btn {
+  color: color-mix(in srgb, rgb(var(--d0-accent-rgb, 56, 189, 248)) 76%, #ffffff);
+}
+
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-chip.timer {
+  color: rgb(var(--d0-accent-rgb, 33, 94, 198));
+  background: rgba(var(--d0-accent-rgb, 33, 94, 198), 0.12);
+}
+
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-chip.timer.running,
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-mini-timer.running {
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.14);
+}
+
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-chip.timer.overtime,
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-mini-timer.overtime {
+  color: rgb(var(--d0-danger-rgb, 185, 28, 28));
+  background: rgba(var(--d0-danger-rgb, 185, 28, 28), 0.12);
+}
+
+:root[data-theme-tone="light"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-chip.recur {
+  color: #4338ca;
+  background: rgba(67, 56, 202, 0.12);
+}
+
+:root[data-theme-tone] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-timer-btn.running {
+  color: rgb(var(--d0-accent-rgb, 39, 215, 198));
+  background: rgba(var(--d0-accent-rgb, 39, 215, 198), 0.18);
+}
+
+:root[data-resolved-theme="ink-blue"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu,
+:root[data-resolved-theme="ink-blue"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-undo-bar {
+  border-radius: 4px;
+  border: 2px solid #18181a;
+  box-shadow: 3px 3px 0px #18181a;
+}
+
+:root[data-resolved-theme="creative-mode"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-more-menu,
+:root[data-resolved-theme="creative-mode"] .d0-todo-widget:is(.theme-glass, .theme-minimal) .d0-todo-undo-bar {
+  border-radius: 4px;
+  border: 2px solid #000000;
+  box-shadow: 3px 3px 0px #000000;
+}

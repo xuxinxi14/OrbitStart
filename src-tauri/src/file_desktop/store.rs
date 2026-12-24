@@ -2268,7 +2268,10 @@ impl LabStore {
                 }
             }
             if let Some(v) = todo_patch.sort_mode {
-                if matches!(v.as_str(), "smart" | "priority" | "due" | "created") {
+                if matches!(
+                    v.as_str(),
+                    "smart" | "manual" | "priority" | "due" | "created"
+                ) {
                     current.todo.sort_mode = v;
                 }
             }
@@ -3512,20 +3515,68 @@ impl LabStore {
             if !only_case_change && dest.exists() {
                 return Err(format!("当前桌面已存在同名项目“{trimmed}”"));
             }
-            fs::rename(&src, &dest).map_err(|e| format!("重命名失败: {e}"))?;
+            // Newly created folders on Windows can be briefly held by Shell/Defender/Search Indexer
+            // (os error 5 ACCESS_DENIED or 32 SHARING_VIOLATION). Retry with short backoff.
+            let retry_delays_ms = [25u64, 50, 80, 120, 160, 200, 250];
+            let mut rename_err: Option<std::io::Error> = None;
+            for attempt in 0..=retry_delays_ms.len() {
+                match fs::rename(&src, &dest) {
+                    Ok(()) => {
+                        rename_err = None;
+                        break;
+                    }
+                    Err(err) => {
+                        let is_transient =
+                            matches!(err.raw_os_error(), Some(5) | Some(32) | Some(33))
+                                || err.kind() == std::io::ErrorKind::PermissionDenied;
+                        if is_transient && attempt < retry_delays_ms.len() {
+                            std::thread::sleep(std::time::Duration::from_millis(
+                                retry_delays_ms[attempt],
+                            ));
+                            continue;
+                        }
+                        rename_err = Some(err);
+                        break;
+                    }
+                }
+            }
+            if let Some(err) = rename_err {
+                return Err(format!("重命名失败: {err}"));
+            }
             self.invalidate_icon_cache_for(&src);
             let fid = query_file_identity(&dest);
             let now = now_ms() as i64;
-            let conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
             let vol = fid.map(|f| f.volume_serial as i64);
             let fidx = fid.map(|f| f.file_index as i64);
-            conn.execute(
-                "UPDATE file_desktop_items
-                 SET entry_key = ?1, volume_serial = COALESCE(?2, volume_serial), file_index = COALESCE(?3, file_index), updated_at = ?4
-                 WHERE desktop_id = ?5 AND entry_key = ?6",
-                params![trimmed, vol, fidx, now, desktop_id, old_name],
-            )
-            .map_err(|e| format!("同步重命名记录失败: {e}"))?;
+            if !only_case_change {
+                // Remove any stale coordinate row left behind by a previously deleted item of the same name
+                // so updating entry_key never fails with UNIQUE constraint failed.
+                let _ = tx.execute(
+                    "DELETE FROM file_desktop_items WHERE desktop_id = ?1 AND entry_key = ?2",
+                    params![desktop_id, trimmed],
+                );
+            }
+            let updated = tx
+                .execute(
+                    "UPDATE file_desktop_items
+                     SET entry_key = ?1, volume_serial = COALESCE(?2, volume_serial), file_index = COALESCE(?3, file_index), updated_at = ?4
+                     WHERE desktop_id = ?5 AND entry_key = ?6",
+                    params![trimmed, vol, fidx, now, desktop_id, old_name],
+                )
+                .map_err(|e| format!("同步重命名记录失败: {e}"))?;
+            if updated == 0 {
+                let sz = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                let _ = tx.execute(
+                    "INSERT OR REPLACE INTO file_desktop_items
+                     (desktop_id, entry_key, is_ref, x, y, volume_serial, file_index, file_size, updated_at)
+                     VALUES (?1, ?2, 0, 20.0, 48.0, ?3, ?4, ?5, ?6)",
+                    params![desktop_id, trimmed, vol, fidx, sz as i64, now],
+                );
+            }
+            tx.commit()
+                .map_err(|e| format!("提交重命名记录失败: {e}"))?;
             drop(conn);
             self.append_event(
                 "item_rename",
